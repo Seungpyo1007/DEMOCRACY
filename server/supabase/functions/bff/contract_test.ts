@@ -7,10 +7,12 @@ import {
   validateAddressSuggestions,
   validateCommunity,
   validateDirectionReport,
+  validateDistrictLocal,
   validateDistrictProfile,
   validateElectionResults,
   validateEnvelope,
   validateHistoryRecord,
+  validateLocalProfile,
   validateMemberBills,
   validatePledgeBoard,
   validateReviewBoard,
@@ -551,6 +553,13 @@ Deno.test("the app's own fixtures pass the validator (validator is not too stric
     validateMemberBills(JSON.parse(await text("member_bills_fixture-seoul-mapo-b.json"))),
     [],
   );
+  assertEquals(
+    validateDistrictLocal(JSON.parse(await text("local_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  for (const code of ["11", "11440"]) {
+    assertEquals(validateLocalProfile(JSON.parse(await text(`local_profile_${code}.json`))), []);
+  }
 });
 
 Deno.test("bills: the incumbent's 대표발의 bills in the last N KST months, each with its page", async () => {

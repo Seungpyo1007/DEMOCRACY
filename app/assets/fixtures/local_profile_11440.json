@@ -1,0 +1,30 @@
+{
+  "_note": "Sample payload for local development. Not a live feed and not a real person.",
+  "office": {
+    "id": "11440",
+    "level": "local",
+    "name": "마포구",
+    "displayName": "서울특별시 마포구청장",
+    "sido": "서울특별시"
+  },
+  "head": {
+    "name": "가상구청장",
+    "party": "가나당",
+    "partyInfo": {
+      "name": "가나당",
+      "color": "#1A4B8C",
+      "side": "opposition"
+    },
+    "startsOn": "2026-07-01",
+    "how": "elected",
+    "electionId": "20260603",
+    "source": {
+      "sourceUrl": "https://www.data.go.kr/data/15000864/fixture-local-head",
+      "fetchedAt": "2026-10-31T15:00:00.000Z"
+    }
+  },
+  "source": {
+    "sourceUrl": "https://www.code.go.kr/stdcode/fixture-local-office",
+    "fetchedAt": "2026-10-31T15:00:00.000Z"
+  }
+}
