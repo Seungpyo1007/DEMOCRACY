@@ -487,7 +487,8 @@ Deno.test("address search: juso proxy mapped to districts, unmapped dropped", as
 Deno.test("location: V-World 행정동 → district", async () => {
   const { get } = await setup();
   const { body } = await get("/location/district?lat=37.556&lng=126.901");
-  assertEquals(body.data, { district: { id: MAPO_B, displayName: "서울 마포구 을" } });
+  assertEquals(body.data.district, { id: MAPO_B, displayName: "서울 마포구 을" });
+  assertEquals(body.data.local.local.displayName, "서울특별시 마포구청장");
   assertClean(body);
 });
 
@@ -499,7 +500,7 @@ Deno.test("location: off any road, the 법정동 decides through the bridge", as
   // 망원동 → 망원1동·망원2동, both 을.
   let { get } = await setup({ "api.vworld.kr": parcel("1144012300") });
   let { body } = await get("/location/district?lat=37.556&lng=126.901");
-  assertEquals(body.data, { district: { id: MAPO_B, displayName: "서울 마포구 을" } });
+  assertEquals(body.data.district, { id: MAPO_B, displayName: "서울 마포구 을" });
   // 노고산동 straddles 갑/을: no guess.
   ({ get } = await setup({ "api.vworld.kr": parcel("1144011000") }));
   ({ body } = await get("/location/district?lat=37.556&lng=126.935"));
