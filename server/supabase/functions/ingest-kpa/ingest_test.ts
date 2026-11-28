@@ -248,6 +248,7 @@ Deno.test("kpa: applies a release, keeping verdicts and portrait files", async (
   assertEquals(summary.judgedKept, ["mapo-b-09"]);
   assertEquals(summary.photosUnmatched, ["no-portrait-1980"]);
   assertEquals(summary.pastTermBoards, 1);
+  assertEquals(summary.otherOfficeBoards, 0);
   assertEquals(summary.partiesSharingName, [{
     name: "새누리당",
     kpaIds: ["saenuridang", "saenuridang-2020"],
@@ -459,10 +460,28 @@ Deno.test("toApplyArgs: an earlier term's board is counted, not sent", () => {
   assertEquals(args.pastTermBoards, 1);
 });
 
-Deno.test("toApplyArgs: an office that is neither refuses", () => {
+Deno.test("toApplyArgs: another office's board is counted, not sent", () => {
   const f = dump();
-  f["pledges.json"][0].office = "metro-head/seoul";
-  assertThrows(() => argsOf(f), Error, "office metro-head/seoul is not assembly/<district id>");
+  f["pledges.json"].push(
+    { ...f["pledges.json"][0], office: "president/21" },
+    { ...f["pledges.json"][0], office: "metro-head/11" },
+    { ...f["pledges.json"][0], office: "local-head/11110" },
+  );
+  const args = argsOf(f);
+  assertEquals(args.boards.map((b) => b.district_id), [MAPO_B]);
+  assertEquals(args.otherOfficeBoards, 3);
+});
+
+Deno.test("toApplyArgs: an office that is not <type>/<id> refuses", () => {
+  const f = dump();
+  f["pledges.json"][0].office = "president";
+  assertThrows(() => argsOf(f), Error, "office president is not <type>/<id>");
+});
+
+Deno.test("toApplyArgs: a malformed Assembly office still refuses", () => {
+  const f = dump();
+  f["pledges.json"][0].office = "assembly/mapo";
+  assertThrows(() => argsOf(f), Error, "office assembly/mapo is not <type>/<id>");
 });
 
 Deno.test("toApplyArgs: a former member's photo is left out", () => {
