@@ -10,9 +10,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Seungpyo1007/DEMOCRACY?color=blue" alt="license: AGPL-3.0"></a>
 </p>
 
+<p align="center">한국어 | <a href="README.en.md">English</a></p>
+
 내 지역구 국회의원이 뭘 약속했고 뭘 했는지, 정당색 말고 기록으로 보는 앱. 주소 하나 넣으면 선거구를 찾고 공약, 법안, 출석, 역대 선거, 개표 결과를 한 곳에 모아 보여 줌. 숫자마다 원문 출처가 붙어 있어서 눌러서 바로 확인할 수 있음.
 
-## 주요 기능
+## Features
 
 - **내 지역구 찾기**: 도로명 주소나 현재 위치로 선거구를 찾음. 254개 선거구 전부. 주소는 찾는 데만 쓰고 저장 안 함
 - **현직 의원**: 출석률, 대표 발의 법안, 표결 기록
@@ -24,19 +26,19 @@
 
 정당은 공식 색(출처 있는 것만)과 정당 이름 글자를 늘 같이 보여 주고, 여당·야당은 「여」「야」 글자로 표시함. 색만으로 구분하는 곳은 없음. 인물 사진은 흑백, 상태는 색 말고 아이콘과 글자로 같이 보여 줌.
 
-## 대상 사용자
+## Who it's for
 
 - 우리 동네 의원이 누군지, 뭘 하는지 한 번에 보고 싶은 사람
 - 선거 때 뉴스 말고 원문 기록으로 판단하고 싶은 사람
 - 이사해서 선거구가 바뀌었는데 어디인지 모르는 사람
 
-## 다운로드
+## Download
 
 최신 버전은 [릴리스 페이지](https://github.com/Seungpyo1007/DEMOCRACY/releases/latest)에 있음. Google Play, App Store 출시는 심사 준비 중.
 
 [개인정보처리방침](https://seungpyo1007.github.io/DEMOCRACY/privacy/) · [이용약관](https://seungpyo1007.github.io/DEMOCRACY/terms/) · [계정 삭제](https://seungpyo1007.github.io/DEMOCRACY/account-deletion/)
 
-## 사용 기술
+## Tech stack
 
 | 구분 | 내용 |
 |---|---|
@@ -49,7 +51,7 @@
 
 앱 ID는 `com.democracy.kr`. Android는 compileSdk 37 · targetSdk 36 · minSdk 24 (compileSdk 37은 `flutter_secure_storage` 11 때문).
 
-## 시작하기
+## Getting started
 
 툴체인 확인하고 기본 검증까지 한 번에 돌림. Flutter 3.44.8이 아니면 파일 건드리기 전에 멈춤.
 
@@ -74,7 +76,7 @@ cd app && flutter run --dart-define-from-file=dart_defines.json
 
 서버 테스트는 `cd server && deno task ci`.
 
-## 폴더 구성
+## Layout
 
 | 경로 | 내용 |
 |---|---|
@@ -86,7 +88,7 @@ cd app && flutter run --dart-define-from-file=dart_defines.json
 | `HANDOFF.md` | 지금 상태랑 다음 할 일 |
 | `CONTRIBUTING.md` | 브랜치 규칙, 검증 절차 |
 
-## 추후 계획
+## Roadmap
 
 - **실시간 개표**: 지금은 22대 최종 결과만 있음. 다음 선거 때 선관위 실시간 데이터 붙일 예정
 - **답글**: 채팅·평가에 답글 (#54)
@@ -94,10 +96,10 @@ cd app && flutter run --dart-define-from-file=dart_defines.json
 - **지도**: Google Maps 키 없어서 지금은 회색 격자. 개표율 색칠이랑 선택은 동작함
 - **의원 사진**: 사진은 미리 옮겨 둠. 국회사무처에 사용 허락 확인되면 앱 업데이트 없이 보이기 시작함 (#31)
 
-## 기여
+## Contributing
 
 Git Flow. 기본 브랜치는 `develop`, `main`은 출시된 것만. 빌드 배지도 `develop` 기준이라 `main`이 뒤처져 있는 게 정상. 자세한 건 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 라이선스
+## License
 
 [GNU AGPL-3.0](LICENSE). 고쳐서 네트워크 서비스로 돌려도 소스를 공개해야 함.
