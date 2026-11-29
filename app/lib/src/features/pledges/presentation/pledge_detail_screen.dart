@@ -1,4 +1,5 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/core/time/clock_providers.dart';
 import 'package:democracy/src/design/app_motion.dart';
 import 'package:democracy/src/design/app_tokens.dart';
 import 'package:democracy/src/design/components/app_labels.dart';
@@ -291,14 +292,15 @@ class _Verdict extends StatelessWidget {
 ///
 /// A reversal's evidence link is refused at parse time when missing, so on
 /// the one status where its absence would matter this section always has it.
-class _Originals extends StatelessWidget {
+class _Originals extends ConsumerWidget {
   const _Originals({required this.pledge, required this.open});
 
   final Pledge pledge;
   final SourceOpener open;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider).now().utc;
     final reversal = pledge.status == PledgeStatus.reversed;
     final source = pledge.source;
     final brochure = brochureTitle(source.sourceUrl);
@@ -312,10 +314,10 @@ class _Originals extends StatelessWidget {
         const SizedBox(height: AppSpacing.x1),
         _Fact(label: '문서', value: document),
         _Fact(label: '발행', value: source.publisher),
-        _Fact(label: '가져온 날', value: source.asOfLabel),
+        _Fact(label: '가져온 날', value: source.asOfLabel(now)),
         _LinkRow(
           key: PledgeDetailKeys.sourceDocument,
-          caption: '출처 ${source.publisher} · ${source.asOfLabel}',
+          caption: '출처 ${source.publisher} · ${source.asOfLabel(now)}',
           title: brochure == null ? '공약 원문 보기' : '선거공보 원문 보기',
           trailing: '›',
           onTap: () =>
@@ -483,7 +485,7 @@ class _SharedWordBills extends StatelessWidget {
             ),
           ),
         const SizedBox(height: AppSpacing.x2),
-        SourceBadge(source: bills.source),
+        SourceBadge(source: bills.source, staleAfter: SourceBadge.daily),
       ],
     );
   }

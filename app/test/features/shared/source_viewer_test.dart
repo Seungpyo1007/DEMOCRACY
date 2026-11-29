@@ -1,7 +1,11 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/core/time/clock.dart';
+import 'package:democracy/src/core/time/clock_providers.dart';
+import 'package:democracy/src/core/time/kst.dart';
 import 'package:democracy/src/design/app_theme.dart';
 import 'package:democracy/src/features/shared/presentation/source_viewer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -23,8 +27,13 @@ Widget _fakeView(
   PdfViewerParams params,
 ) => const Center(child: Text('PDF 본문'));
 
-Widget _app(Widget home) =>
-    MaterialApp(theme: AppTheme.light(TargetPlatform.android), home: home);
+// Same year as [_source], so the stamp stays '9월 27일 기준' whenever this runs.
+final _now = KstInstant.parse('2026-11-30T12:00:00+09:00', field: '_now');
+
+Widget _app(Widget home) => ProviderScope(
+  overrides: [clockProvider.overrideWithValue(FixedClock(_now))],
+  child: MaterialApp(theme: AppTheme.light(TargetPlatform.android), home: home),
+);
 
 void main() {
   group('isPdfSource', () {

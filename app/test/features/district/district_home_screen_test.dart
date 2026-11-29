@@ -434,12 +434,14 @@ void main() {
     testWidgets('opens the original it names', (tester) async {
       final opened = <Uri>[];
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(TargetPlatform.android),
-          home: Scaffold(
-            body: SourceBadge(
-              source: SourceMetadata.fromJson(_source, field: 'test'),
-              onOpen: (url) async => opened.add(url),
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.light(TargetPlatform.android),
+            home: Scaffold(
+              body: SourceBadge(
+                source: SourceMetadata.fromJson(_source, field: 'test'),
+                onOpen: (url) async => opened.add(url),
+              ),
             ),
           ),
         ),

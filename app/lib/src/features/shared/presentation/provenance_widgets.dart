@@ -1,10 +1,12 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/core/time/clock_providers.dart';
 import 'package:democracy/src/design/app_tokens.dart';
 import 'package:democracy/src/design/components/party_label.dart';
 import 'package:democracy/src/features/district/domain/district_profile.dart';
 import 'package:democracy/src/features/pledges/domain/pledge.dart';
 import 'package:democracy/src/features/shared/presentation/source_viewer.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The attribution that has to accompany every external figure.
 ///
@@ -15,10 +17,28 @@ import 'package:flutter/material.dart';
 /// convenience: an attribution the reader cannot follow is an assertion, and
 /// the whole design turns on figures being checkable. It opens in the app
 /// ([openSource]): a PDF in the reader, a page in the in-app browser.
-class SourceBadge extends StatelessWidget {
-  const SourceBadge({required this.source, this.onOpen, super.key});
+///
+/// With [staleAfter], a figure fetched longer ago than that says so in words
+/// and with a mark, not in a colour, so a daily figure that stopped updating
+/// cannot pass for today's.
+class SourceBadge extends ConsumerWidget {
+  const SourceBadge({
+    required this.source,
+    this.staleAfter,
+    this.onOpen,
+    super.key,
+  });
+
+  /// For sources collected every day or more often, such as the Assembly's
+  /// attendance, bills and votes. A week leaves room for a missed run or a
+  /// long weekend before a figure is called late.
+  static const daily = Duration(days: 7);
 
   final SourceMetadata source;
+
+  /// How old the figure may get before the badge flags it. Null for a source
+  /// that does not go stale, such as a final count.
+  final Duration? staleAfter;
 
   /// Injected so tests can assert what would be opened without launching a
   /// browser. Defaults to [openSource].
@@ -34,28 +54,52 @@ class SourceBadge extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(clockProvider).now().utc;
+    final age = staleAfter;
+    final stale = age != null && source.isOlderThan(age, now);
+    final style = AppTextStyles.disclaimer.copyWith(
+      color: AppColors.neutral600,
+      decoration: TextDecoration.underline,
+      decorationColor: AppColors.neutral400,
+    );
+    final label =
+        '출처 ${source.publisher} · ${source.asOfLabel(now)}'
+        '${stale ? ' · 갱신 지연' : ''}';
+
     return Semantics(
       link: true,
-      label: '출처 ${source.sourceUrl}',
+      label: '출처 ${source.sourceUrl}${stale ? ', 갱신 지연' : ''}',
       child: InkWell(
         onTap: () => _open(context),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 24),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              '출처 ${source.publisher} · ${source.asOfLabel} ↗',
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (stale)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 4),
+                        child: Icon(
+                          Icons.history,
+                          size: (style.fontSize ?? 12) + 2,
+                          color: AppColors.neutral600,
+                        ),
+                      ),
+                    ),
+                  TextSpan(text: '$label ↗'),
+                ],
+              ),
               // Two lines, not one: beside a figure or a note on a 360dp
               // screen one line cut the date off, and the date is the part
               // the reader checks.
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.disclaimer.copyWith(
-                color: AppColors.neutral600,
-                decoration: TextDecoration.underline,
-                decorationColor: AppColors.neutral400,
-              ),
+              style: style,
             ),
           ),
         ),
