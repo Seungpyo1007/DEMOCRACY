@@ -217,8 +217,10 @@ export function toApplyArgs(dump: Dump, today: string) {
   });
 
   // pledge_boards holds the sitting Assembly, whose districts KPA names by NEC code. A
-  // board for an earlier term (assembly/<slug>-<term>) has nowhere to go and is counted.
+  // board for an earlier term (assembly/<slug>-<term>) has nowhere to go and is counted,
+  // and so is a board for any other office (president, local heads) KPA ships.
   let pastTermBoards = 0;
+  let otherOfficeBoards = 0;
   const current = dump.pledges.filter((b) => {
     const office = String(b.office ?? "");
     if (/^assembly\/nec-[0-9a-z]+$/.test(office)) return true;
@@ -226,7 +228,11 @@ export function toApplyArgs(dump: Dump, today: string) {
       pastTermBoards++;
       return false;
     }
-    throw new Error(`pledges: office ${b.office} is not assembly/<district id>`);
+    if (/^[a-z-]+\/[0-9a-z-]+$/.test(office) && !office.startsWith("assembly/")) {
+      otherOfficeBoards++;
+      return false;
+    }
+    throw new Error(`pledges: office ${b.office} is not <type>/<id>`);
   });
 
   const seen = new Set<string>();
@@ -278,7 +284,15 @@ export function toApplyArgs(dump: Dump, today: string) {
     license_note: typeof p.decision === "string" ? p.decision : null,
   }));
 
-  return { parties, rulingPeriods, boards, photos, sameName, pastTermBoards };
+  return {
+    parties,
+    rulingPeriods,
+    boards,
+    photos,
+    sameName,
+    pastTermBoards,
+    otherOfficeBoards,
+  };
 }
 
 async function release(deps: KpaIngestDeps, tag: string | null): Promise<Release> {
@@ -344,5 +358,6 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
     ...applied,
     partiesSharingName: args.sameName,
     pastTermBoards: args.pastTermBoards,
+    otherOfficeBoards: args.otherOfficeBoards,
   };
 }
