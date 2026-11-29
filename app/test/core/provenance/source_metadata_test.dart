@@ -33,4 +33,32 @@ void main() {
       );
     });
   });
+
+  group('asOfLabel', () {
+    final source = SourceMetadata(
+      sourceUrl: Uri.parse('https://example.org/source/1'),
+      fetchedAt: DateTime.utc(2025, 3, 4, 3),
+    );
+
+    test('leaves the year off within the same year', () {
+      expect(source.asOfLabel(DateTime.utc(2025, 11, 30, 3)), '3월 4일 기준');
+    });
+
+    test('names the year once it is not this year', () {
+      expect(source.asOfLabel(DateTime.utc(2026, 1, 2, 3)), '2025년 3월 4일 기준');
+    });
+  });
+
+  group('isOlderThan', () {
+    final source = SourceMetadata(
+      sourceUrl: Uri.parse('https://example.org/source/1'),
+      fetchedAt: DateTime.utc(2026, 11, 20, 3),
+    );
+
+    test('is false up to the age and true past it', () {
+      const week = Duration(days: 7);
+      expect(source.isOlderThan(week, DateTime.utc(2026, 11, 27, 3)), isFalse);
+      expect(source.isOlderThan(week, DateTime.utc(2026, 11, 27, 4)), isTrue);
+    });
+  });
 }

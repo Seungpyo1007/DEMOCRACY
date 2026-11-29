@@ -1,10 +1,12 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/core/time/clock_providers.dart';
 import 'package:democracy/src/design/app_tokens.dart';
 import 'package:democracy/src/design/components/editorial.dart';
 import 'package:democracy/src/design/components/ink_loading.dart';
 import 'package:democracy/src/design/components/native_controls.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -77,7 +79,7 @@ Future<void> openOutsideApp(Uri url) async {
 /// The header keeps the provenance the figure carried on its own page --
 /// who published the document and when it was fetched -- so opening the
 /// original never strips the attribution off it.
-class SourceDocumentScreen extends StatefulWidget {
+class SourceDocumentScreen extends ConsumerStatefulWidget {
   const SourceDocumentScreen({
     required this.url,
     this.source,
@@ -99,10 +101,11 @@ class SourceDocumentScreen extends StatefulWidget {
   final UrlOpener? onOpenOutside;
 
   @override
-  State<SourceDocumentScreen> createState() => _SourceDocumentScreenState();
+  ConsumerState<SourceDocumentScreen> createState() =>
+      _SourceDocumentScreenState();
 }
 
-class _SourceDocumentScreenState extends State<SourceDocumentScreen> {
+class _SourceDocumentScreenState extends ConsumerState<SourceDocumentScreen> {
   /// Bumped by 다시 시도. pdfrx shares one loaded document per key, a failed
   /// load included, so a retry has to ask under a key it has not seen.
   int _attempt = 0;
@@ -163,7 +166,8 @@ class _SourceDocumentScreenState extends State<SourceDocumentScreen> {
     if (source == null) {
       return '출처 ${widget.url.host.replaceFirst('www.', '')}';
     }
-    return '출처 ${source.publisher} · ${source.asOfLabel}';
+    final now = ref.watch(clockProvider).now().utc;
+    return '출처 ${source.publisher} · ${source.asOfLabel(now)}';
   }
 
   static Widget _defaultView(

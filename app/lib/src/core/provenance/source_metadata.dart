@@ -80,10 +80,22 @@ class SourceMetadata {
   String get publisher => sourceUrl.host.replaceFirst('www.', '');
 
   /// The "○월 ○일 기준" stamp the product spec requires next to cached figures.
-  String get asOfLabel {
+  ///
+  /// The year is added once it is not this year's: "3월 4일" from last March
+  /// reads as this March, and a year-old figure passed off as fresh is the
+  /// thing the stamp is there to prevent.
+  String asOfLabel(DateTime now) {
     final local = fetchedAt.toLocal();
-    return '${local.month}월 ${local.day}일 기준';
+    final year = local.year == now.toLocal().year ? '' : '${local.year}년 ';
+    return '$year${local.month}월 ${local.day}일 기준';
   }
+
+  /// Whether the figure was fetched more than [age] before [now].
+  ///
+  /// How old is too old depends on the source -- attendance is collected
+  /// daily, a final count never changes -- so the caller says.
+  bool isOlderThan(Duration age, DateTime now) =>
+      now.toUtc().difference(fetchedAt) > age;
 
   static Uri _validateSourceUrl(Uri sourceUrl) {
     final isHttp = sourceUrl.scheme == 'http' || sourceUrl.scheme == 'https';

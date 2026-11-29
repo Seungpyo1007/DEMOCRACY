@@ -239,9 +239,10 @@ class _NoDistrictYet extends StatelessWidget {
 /// Printing a badge per query would repeat the same name three times; printing
 /// one per publisher keeps every figure followable without the noise.
 class _SourceBadges extends StatelessWidget {
-  const _SourceBadges({required this.sources});
+  const _SourceBadges({required this.sources, this.staleAfter});
 
   final Iterable<SourceMetadata> sources;
+  final Duration? staleAfter;
 
   @override
   Widget build(BuildContext context) {
@@ -253,7 +254,8 @@ class _SourceBadges extends StatelessWidget {
     return Wrap(
       spacing: AppSpacing.x3,
       children: [
-        for (final source in byPublisher.values) SourceBadge(source: source),
+        for (final source in byPublisher.values)
+          SourceBadge(source: source, staleAfter: staleAfter),
       ],
     );
   }
@@ -379,7 +381,10 @@ class _IncumbentSectionState extends State<_IncumbentSection> {
             ],
           ),
           const SizedBox(height: AppSpacing.x2),
-          _SourceBadges(sources: [for (final s in stats) s.value.source]),
+          _SourceBadges(
+            sources: [for (final s in stats) s.value.source],
+            staleAfter: SourceBadge.daily,
+          ),
         ],
         const SizedBox(height: AppSpacing.x6),
         InlineTabs(
@@ -475,16 +480,19 @@ class _RecordMissing extends StatelessWidget {
 
 /// A pane's last line: where it came from, and how much more there is.
 class _PaneFooter extends StatelessWidget {
-  const _PaneFooter({required this.source, this.trailing});
+  const _PaneFooter({required this.source, this.staleAfter, this.trailing});
 
   final SourceMetadata source;
+  final Duration? staleAfter;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: SourceBadge(source: source)),
+        Expanded(
+          child: SourceBadge(source: source, staleAfter: staleAfter),
+        ),
         if (trailing != null) ...[
           const SizedBox(width: AppSpacing.x2),
           trailing!,
@@ -619,6 +627,7 @@ class _BillPane extends StatelessWidget {
         // leads nowhere is a promise the screen cannot keep.
         _PaneFooter(
           source: bills.source,
+          staleAfter: SourceBadge.daily,
           trailing: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Align(
