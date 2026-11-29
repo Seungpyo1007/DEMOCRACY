@@ -16,6 +16,19 @@ const MAPO_B = "nec-2111302";
 const NOW = new Date("2026-10-25T03:00:00Z");
 const NEC_PDF = "https://policy.nec.go.kr/policy_pdf/20240410/PDF/mapo-b.pdf";
 
+const ASSEMBLY_DATA =
+  "https://open.assembly.go.kr/portal/data/service/selectServicePage.do/OOWY4R001216HX11439";
+
+function member(id: string, name: string, monaCd: string): J {
+  return {
+    id,
+    name,
+    external_ids: { assembly_mona_cd: monaCd },
+    source_urls: [ASSEMBLY_DATA],
+    checked_at: "2026-10-22",
+  };
+}
+
 function dump(): Record<string, J[]> {
   return {
     "parties.json": [
@@ -107,11 +120,26 @@ function dump(): Record<string, J[]> {
       },
     ],
     "people.json": [
-      { id: "ga-sang-1970", external_ids: { assembly_mona_cd: "FAKE0001" } },
-      { id: "no-portrait-1980", external_ids: { assembly_mona_cd: "FAKE0009" } },
-      { id: "ji-nan-1960", external_ids: { assembly_mona_cd: "FAKE0021" } },
+      {
+        ...member("ga-sang-1970", "가상", "FAKE0001"),
+        name_hanja: "假想",
+        name_en: "GA SANG",
+        gender: "female",
+        links: { blog: "https://blog.example.kr/gasang" },
+      },
+      member("no-portrait-1980", "사진없음", "FAKE0009"),
+      member("ji-nan-1960", "지난", "FAKE0021"),
       { id: "si-jang-1961", name: "시장", external_ids: {} },
     ],
+    "committees.json": [{
+      person_id: "ga-sang-1970",
+      memberships: [
+        { assembly: 21, committee: "국토교통위원회", from: "2020-06-15", to: "2022-05-29" },
+        { assembly: 22, committee: "행정안전위원회", from: "2024-06-10", to: null },
+      ],
+      source_urls: [ASSEMBLY_DATA],
+      checked_at: "2026-11-28",
+    }],
     "terms.json": [
       { office: `assembly/${MAPO_B}`, person_id: "ga-sang-1970", ends_on: null },
       { office: "assembly/proportional-22", person_id: "no-portrait-1980", ends_on: null },
@@ -235,6 +263,10 @@ function withKpaApply(db: MemoryPostgrest): MemoryPostgrest {
         license_note: ph.license_note,
       });
       photos++;
+    }
+    self.tables.set("member_profiles", [...(args.p_member_profiles as J[])]);
+    if (args.p_member_committees !== null) {
+      self.tables.set("member_committees", [...(args.p_member_committees as J[])]);
     }
     self.rows("kpa_imports").push({ tag: args.p_tag, files: args.p_files });
     return { judgedKept, photos, photosUnmatched };
@@ -412,10 +444,7 @@ Deno.test("toApplyArgs: parties, periods and the photo join", () => {
     rulingPeriods: f["ruling_periods.json"],
     pledges: f["pledges.json"],
     photos: f["photos.json"],
-    people: [
-      { id: "ga-sang-1970", external_ids: { assembly_mona_cd: "FAKE0001" } },
-      { id: "si-jang-1961", name: "시장" },
-    ],
+    people: [member("ga-sang-1970", "가상", "FAKE0001"), { id: "si-jang-1961", name: "시장" }],
     terms: f["terms.json"],
     offices: f["offices.json"],
   }, "2026-10-25");
@@ -451,10 +480,7 @@ Deno.test("toApplyArgs: Commons photos are left out", () => {
     rulingPeriods: f["ruling_periods.json"],
     pledges: f["pledges.json"],
     photos: f["photos.json"],
-    people: [
-      { id: "ga-sang-1970", external_ids: { assembly_mona_cd: "FAKE0001" } },
-      { id: "si-jang-1961", name: "시장" },
-    ],
+    people: [member("ga-sang-1970", "가상", "FAKE0001"), { id: "si-jang-1961", name: "시장" }],
     terms: f["terms.json"],
     offices: f["offices.json"],
   }, "2026-10-25");
@@ -489,6 +515,7 @@ function argsOf(f: Record<string, J[]>) {
     people: f["people.json"],
     terms: f["terms.json"],
     offices: f["offices.json"],
+    committees: f["committees.json"],
   }, "2026-10-25");
 }
 
@@ -592,4 +619,97 @@ Deno.test("toApplyArgs: a local office id that is not a region code refuses", ()
   const f = dump();
   f["offices.json"][2].id = "mapo";
   assertThrows(() => argsOf(f), Error, "offices local-head/mapo: id is not a 5-digit code");
+});
+
+Deno.test("kpa: member profiles and committees go to kpa_apply", async () => {
+  const db = setup();
+  const up = await fakeRelease(dump());
+  await runKpaIngest("latest", { db, fetch: up.fetch, now }, latest);
+  assertEquals(db.rows("member_profiles").map((p) => p.mona_cd), [
+    "FAKE0001",
+    "FAKE0009",
+    "FAKE0021",
+  ]);
+  assertEquals(db.rows("member_committees").length, 2);
+});
+
+Deno.test("kpa: a release without committees.json keeps the committees", async () => {
+  const db = setup();
+  db.rows("member_committees").push({ mona_cd: "FAKE0001", committee: "전부터 있던 것" });
+  const files = dump();
+  delete files["committees.json"];
+  const up = await fakeRelease(files);
+  await runKpaIngest("latest", { db, fetch: up.fetch, now }, latest);
+  assertEquals(db.rows("member_committees").map((c) => c.committee), ["전부터 있던 것"]);
+  assertEquals(db.rows("member_profiles").length, 3);
+});
+
+Deno.test("kpa: a committees.json the manifest does not match refuses the release", async () => {
+  await assertRefused((_, m) => {
+    ((m.files as J)["committees.json"] as J).records = 2;
+  }, "committees.json: 1 records, the manifest says 2");
+});
+
+Deno.test("toApplyArgs: a profile for everyone with an Assembly code", () => {
+  const args = argsOf(dump());
+  assertEquals(args.memberProfiles[0], {
+    mona_cd: "FAKE0001",
+    kpa_person_id: "ga-sang-1970",
+    name: "가상",
+    name_hanja: "假想",
+    name_en: "GA SANG",
+    gender: "female",
+    links: { blog: "https://blog.example.kr/gasang" },
+    source_url: ASSEMBLY_DATA,
+    checked_at: "2026-10-22",
+  });
+  // 시장 has no Assembly code and gets no profile.
+  assertEquals(args.memberProfiles.map((p) => p.kpa_person_id), [
+    "ga-sang-1970",
+    "no-portrait-1980",
+    "ji-nan-1960",
+  ]);
+  assertEquals(args.memberProfiles[1].links, {});
+  assertEquals(args.memberProfiles[1].name_hanja, null);
+});
+
+Deno.test("toApplyArgs: one committee row per membership", () => {
+  assertEquals(argsOf(dump()).memberCommittees, [
+    {
+      mona_cd: "FAKE0001",
+      assembly: 21,
+      committee: "국토교통위원회",
+      starts_on: "2020-06-15",
+      ends_on: "2022-05-29",
+      source_url: ASSEMBLY_DATA,
+      checked_at: "2026-11-28",
+    },
+    {
+      mona_cd: "FAKE0001",
+      assembly: 22,
+      committee: "행정안전위원회",
+      starts_on: "2024-06-10",
+      ends_on: null,
+      source_url: ASSEMBLY_DATA,
+      checked_at: "2026-11-28",
+    },
+  ]);
+});
+
+Deno.test("toApplyArgs: a link that is not http(s) refuses", () => {
+  const f = dump();
+  f["people.json"][0].links = { blog: "javascript:alert(1)" };
+  assertThrows(() => argsOf(f), Error, "people ga-sang-1970: blog link is not an http(s) URL");
+});
+
+Deno.test("toApplyArgs: a membership that ends before it starts refuses", () => {
+  const f = dump();
+  (f["committees.json"][0].memberships as J[])[0].to = "2019-01-01";
+  assertThrows(() => argsOf(f), Error, "국토교통위원회: ends before it starts");
+});
+
+Deno.test("toApplyArgs: committees for someone without an Assembly code refuse", () => {
+  const f = dump();
+  f["committees.json"][0].person_id = "si-jang-1961";
+  assertThrows(() => argsOf(f), Error, "committees si-jang-1961: no Assembly member code");
 });

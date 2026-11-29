@@ -482,6 +482,50 @@ export function validateLocalProfile(json: unknown): string[] {
   return errs;
 }
 
+/** MemberDetail.fromJson: GET /districts/{id}/member. profile and committees may be null. */
+export function validateMemberDetail(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["member: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  source(json.source, "source", errs);
+  const p = json.profile;
+  if (p !== null) {
+    if (!isMap(p)) return [...errs, "profile: object or null"];
+    for (const k of ["nameHanja", "nameEn"]) {
+      if (p[k] !== null && !nonEmpty(p[k])) errs.push(`profile.${k}: string or null`);
+    }
+    const links = Array.isArray(p.links) ? p.links : null;
+    if (links === null) errs.push("profile.links: list required");
+    links?.forEach((l, i) => {
+      if (!isMap(l) || !nonEmpty(l.kind) || !nonEmpty(l.label)) {
+        return errs.push(`profile.links[${i}]: kind and label`);
+      }
+      if (!nonEmpty(l.url) || !/^https?:\/\//.test(l.url)) {
+        errs.push(`profile.links[${i}].url: http(s) URL`);
+      }
+    });
+    source(p.source, "profile.source", errs);
+  }
+  const c = json.committees;
+  if (c !== null) {
+    if (!isMap(c)) return [...errs, "committees: object or null"];
+    const items = Array.isArray(c.items) ? c.items : [];
+    if (items.length === 0) errs.push("committees.items: at least one, or committees null");
+    items.forEach((m, i) => {
+      const f = `committees.items[${i}]`;
+      if (!isMap(m)) return errs.push(`${f}: object`);
+      if (!Number.isInteger(m.assembly) || (m.assembly as number) < 1) errs.push(`${f}.assembly`);
+      if (!nonEmpty(m.name)) errs.push(`${f}.name: required`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(m.startsOn))) errs.push(`${f}.startsOn: date`);
+      if (m.endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(m.endsOn))) {
+        errs.push(`${f}.endsOn: date or null`);
+      }
+    });
+    source(c.source, "committees.source", errs);
+  }
+  return errs;
+}
+
 /** ReviewBoard.fromJson: summary {average, respondents:int, axes[]}, reviews[]. */
 export function validateReviewBoard(json: unknown): string[] {
   const errs: string[] = [];
