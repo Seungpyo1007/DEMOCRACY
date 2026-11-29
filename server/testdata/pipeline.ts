@@ -8,6 +8,7 @@ import {
   ingestBills,
   ingestBillsBackfill,
   ingestMembers,
+  ingestSchedule,
   ingestVotes,
 } from "../supabase/functions/ingest-assembly/ingest.ts";
 import {
@@ -71,6 +72,7 @@ export async function runPipeline(): Promise<{ db: MemoryPostgrest; requests: st
   await ingestBills(asm);
   await ingestBillsBackfill(asm, { age: 21 });
   await ingestVotes(asm);
+  await ingestSchedule(asm);
 
   const opts = { sourceUrl: "https://www.law.go.kr/법령/공직선거법", fetchedAt: NOW.toISOString() };
   await db.upsert(
@@ -251,5 +253,92 @@ export function toTables(db: MemoryPostgrest): MemoryTables {
   t.areas = r("district_areas");
   t.bridge = r("bjdong_hdong");
   t.portraits = r("portraits");
+  t.schedule = r("assembly_schedule");
+  t.localOffices = LOCAL_OFFICES;
+  t.localHeads = LOCAL_HEADS;
+  t.memberProfiles = MEMBER_PROFILES;
+  t.memberCommittees = MEMBER_COMMITTEES;
   return t;
 }
+
+const CODE_SRC = "https://www.code.go.kr/stdcode/regCodeL.do";
+const office = (level: "metro" | "local", code: string, sido: string, name: string) => ({
+  id: `${level === "metro" ? "metro-head" : "local-head"}/${code}`,
+  level,
+  code,
+  sido,
+  name,
+  source_url: CODE_SRC,
+  checked_at: "2026-11-01",
+});
+
+/** 시·도 and 시·군·구 offices as kpa_apply writes them (KoreaPoliticsAPI v2026.11.04). */
+export const LOCAL_OFFICES = [
+  office("metro", "11", "서울특별시", "서울특별시"),
+  office("local", "11440", "서울특별시", "마포구"),
+  // 종로구 has no holder here: the vacant case.
+  office("local", "11110", "서울특별시", "종로구"),
+  office("metro", "12", "전남광주통합특별시", "전남광주통합특별시"),
+  office("metro", "36", "세종특별자치시", "세종특별자치시"),
+  office("metro", "41", "경기도", "경기도"),
+  office("local", "41110", "경기도", "수원시"),
+];
+
+const WINNERS = "https://www.data.go.kr/data/15000864/openapi.do";
+const head = (officeId: string, name: string, party: string) => ({
+  office_id: officeId,
+  name,
+  party,
+  starts_on: "2026-07-01",
+  how: "elected",
+  election_id: "20260603",
+  source_url: WINNERS,
+  checked_at: "2026-11-01",
+});
+
+export const LOCAL_HEADS = [
+  head("metro-head/11", "오세훈", "국민의힘"),
+  head("local-head/11440", "유동균", "더불어민주당"),
+  head("local-head/41110", "이재준", "더불어민주당"),
+];
+
+const ASSEMBLY_DATA =
+  "https://open.assembly.go.kr/portal/data/service/selectServicePage.do/OOWY4R001216HX11439";
+
+/**
+ * Member profiles as kpa_apply writes them. FAKE0001 (마포구을) has one; FAKE0003
+ * (마포구갑) has none, the case of a member KPA has not reached yet.
+ */
+export const MEMBER_PROFILES = [{
+  mona_cd: "FAKE0001",
+  name: "가상 의원",
+  name_hanja: "假想 議員",
+  name_en: "GASANG UIWON",
+  links: {
+    twitter: "https://twitter.com/fake0001",
+    blog: "https://blog.example.kr/fake0001",
+  },
+  source_url: ASSEMBLY_DATA,
+  checked_at: "2026-10-22",
+}];
+
+export const MEMBER_COMMITTEES = [
+  {
+    mona_cd: "FAKE0001",
+    assembly: 21,
+    committee: "국토교통위원회",
+    starts_on: "2020-06-15",
+    ends_on: "2022-05-29",
+    source_url: ASSEMBLY_DATA,
+    checked_at: "2026-11-28",
+  },
+  {
+    mona_cd: "FAKE0001",
+    assembly: 22,
+    committee: "행정안전위원회",
+    starts_on: "2024-06-10",
+    ends_on: null,
+    source_url: ASSEMBLY_DATA,
+    checked_at: "2026-11-28",
+  },
+];

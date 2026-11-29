@@ -1,0 +1,55 @@
+{
+  "_note": "Sample payload for local development. Not a live feed.",
+  "name": "가상 의원",
+  "from": "2026-07-30",
+  "to": "2026-08-12",
+  "committees": [
+    "행정안전위원회"
+  ],
+  "items": [
+    {
+      "id": "fixture-schedule-1",
+      "kind": "본회의",
+      "title": "제430-3차(의사일정)",
+      "date": "2026-07-31",
+      "time": "14:00",
+      "meeting": "본회의",
+      "committee": null,
+      "place": null
+    },
+    {
+      "id": "fixture-schedule-2",
+      "kind": "위원회",
+      "title": "제430회국회(임시회) 제2차 전체회의",
+      "date": "2026-08-04",
+      "time": "10:00",
+      "meeting": "전체회의",
+      "committee": "행정안전위원회",
+      "place": null
+    },
+    {
+      "id": "fixture-schedule-3",
+      "kind": "위원회",
+      "title": "제430회국회(임시회) 제1차 법안심사제1소위원회",
+      "date": "2026-08-05",
+      "time": "14:00~17:00",
+      "meeting": "법안심사제1소위원회",
+      "committee": "행정안전위원회",
+      "place": null
+    },
+    {
+      "id": "fixture-schedule-4",
+      "kind": "본회의",
+      "title": "제430-4차(의사일정)",
+      "date": "2026-08-07",
+      "time": "14:00",
+      "meeting": "본회의",
+      "committee": null,
+      "place": null
+    }
+  ],
+  "source": {
+    "sourceUrl": "https://open.assembly.go.kr/portal/data/service/selectAPIServicePage.do/OOWY4R001216HX11437",
+    "fetchedAt": "2026-07-30T09:00:00Z"
+  }
+}

@@ -48,6 +48,13 @@ export const SOURCES = {
     attribution: ASSEMBLY_ATTRIBUTION,
     license: ASSEMBLY_LICENSE,
   },
+  /** 국회일정 통합 API (ALLSCHEDULE) */
+  assemblySchedule: {
+    url: assemblyPage("OOWY4R001216HX11437"),
+    publisher: "국회사무처",
+    attribution: ASSEMBLY_ATTRIBUTION,
+    license: ASSEMBLY_LICENSE,
+  },
   /** 중앙선거관리위원회_코드정보 */
   necCodes: {
     url: "https://www.data.go.kr/data/15000897/openapi.do",

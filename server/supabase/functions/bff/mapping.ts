@@ -10,6 +10,13 @@
 import { CURRENT_DISTRICT_SG_ID, normalizeHdongName } from "../_shared/district_names.ts";
 import type { JusoAddress, PlaceCodes } from "../_shared/geo.ts";
 import type { AreaRec, BridgeRec, DistrictRec, ReadStore } from "./store.ts";
+import { localFor, type LocalRef } from "./local.ts";
+
+/** The 시·도지사 and 구청장·시장·군수 offices for an address; null where there is none. */
+export interface LocalPair {
+  metro: LocalRef | null;
+  local: LocalRef | null;
+}
 
 export interface DistrictRef {
   id: string;
@@ -61,12 +68,15 @@ export function resolveSggCode(
 export async function suggestionsFor(
   store: ReadStore,
   addresses: JusoAddress[],
-): Promise<{ address: string; district: DistrictRef }[]> {
+): Promise<{ address: string; district: DistrictRef; local: LocalPair }[]> {
   if (addresses.length === 0) return [];
   const sigungus = [...new Set(addresses.map((a) => a.admCd.slice(0, 5)))];
   const areas = await store.areasForSigungu(CURRENT_DISTRICT_SG_ID, sigungus);
   const needBridge = addresses.map((a) => a.admCd);
   const bridge = await store.bridgeFor([...new Set(needBridge)]);
+
+  // Decoration: a failed read (local tables not migrated yet) leaves the 국회의원 answer.
+  const heads = await localFor(store, sigungus).catch(() => new Map<string, LocalPair>());
 
   const resolved = addresses.map((a) => {
     const sigungu = a.admCd.slice(0, 5);
@@ -74,6 +84,7 @@ export async function suggestionsFor(
     return {
       address: a.roadAddr,
       code: resolveSggCode(local, sigungu, { hdongName: a.hemdNm, bjdCode: a.admCd }, bridge),
+      local: heads.get(sigungu) ?? { metro: null, local: null },
     };
   });
 
@@ -82,12 +93,16 @@ export async function suggestionsFor(
   const byCode = new Map<string, DistrictRec>(districts.map((d) => [d.sgg_code, d]));
 
   const seen = new Set<string>();
-  const out: { address: string; district: DistrictRef }[] = [];
+  const out: { address: string; district: DistrictRef; local: LocalPair }[] = [];
   for (const r of resolved) {
     const d = r.code ? byCode.get(r.code) : undefined;
     if (!d || seen.has(r.address)) continue; // unmapped addresses are dropped
     seen.add(r.address);
-    out.push({ address: r.address, district: { id: d.id, displayName: d.display_name } });
+    out.push({
+      address: r.address,
+      district: { id: d.id, displayName: d.display_name },
+      local: r.local,
+    });
   }
   return out;
 }
