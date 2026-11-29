@@ -7,11 +7,15 @@ import {
   validateAddressSuggestions,
   validateCommunity,
   validateDirectionReport,
+  validateDistrictLocal,
   validateDistrictProfile,
   validateElectionResults,
   validateEnvelope,
   validateHistoryRecord,
+  validateLocalProfile,
   validateMemberBills,
+  validateMemberDetail,
+  validateMemberVotes,
   validatePledgeBoard,
   validateReviewBoard,
   validateThread,
@@ -487,7 +491,8 @@ Deno.test("address search: juso proxy mapped to districts, unmapped dropped", as
 Deno.test("location: V-World 행정동 → district", async () => {
   const { get } = await setup();
   const { body } = await get("/location/district?lat=37.556&lng=126.901");
-  assertEquals(body.data, { district: { id: MAPO_B, displayName: "서울 마포구 을" } });
+  assertEquals(body.data.district, { id: MAPO_B, displayName: "서울 마포구 을" });
+  assertEquals(body.data.local.local.displayName, "서울특별시 마포구청장");
   assertClean(body);
 });
 
@@ -499,7 +504,7 @@ Deno.test("location: off any road, the 법정동 decides through the bridge", as
   // 망원동 → 망원1동·망원2동, both 을.
   let { get } = await setup({ "api.vworld.kr": parcel("1144012300") });
   let { body } = await get("/location/district?lat=37.556&lng=126.901");
-  assertEquals(body.data, { district: { id: MAPO_B, displayName: "서울 마포구 을" } });
+  assertEquals(body.data.district, { id: MAPO_B, displayName: "서울 마포구 을" });
   // 노고산동 straddles 갑/을: no guess.
   ({ get } = await setup({ "api.vworld.kr": parcel("1144011000") }));
   ({ body } = await get("/location/district?lat=37.556&lng=126.935"));
@@ -540,6 +545,14 @@ Deno.test("the app's own fixtures pass the validator (validator is not too stric
     assertEquals(validateThread(JSON.parse(await text(`thread_fixture-thread-${n}.json`))), []);
   }
   assertEquals(
+    validateMemberDetail(JSON.parse(await text("member_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  assertEquals(
+    validateMemberVotes(JSON.parse(await text("member_votes_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  assertEquals(
     validateElectionResults(JSON.parse(await text("results_fixture-seoul-mapo-b.json"))),
     [],
   );
@@ -550,6 +563,13 @@ Deno.test("the app's own fixtures pass the validator (validator is not too stric
     validateMemberBills(JSON.parse(await text("member_bills_fixture-seoul-mapo-b.json"))),
     [],
   );
+  assertEquals(
+    validateDistrictLocal(JSON.parse(await text("local_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  for (const code of ["11", "11440"]) {
+    assertEquals(validateLocalProfile(JSON.parse(await text(`local_profile_${code}.json`))), []);
+  }
 });
 
 Deno.test("bills: the incumbent's 대표발의 bills in the last N KST months, each with its page", async () => {

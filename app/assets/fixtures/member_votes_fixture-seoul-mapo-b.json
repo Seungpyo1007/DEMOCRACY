@@ -1,0 +1,45 @@
+{
+  "_note": "Sample payload for local development. Not a live feed.",
+  "name": "가상 의원",
+  "items": [
+    {
+      "billId": "PRC_FIXTURE05",
+      "billName": "가상 교통약자 이동편의 증진법 일부개정법률안",
+      "votedOn": "2026-07-24",
+      "result": "찬성",
+      "billUrl": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_FIXTURE05"
+    },
+    {
+      "billId": "PRC_FIXTURE04",
+      "billName": "가상 지방자치법 일부개정법률안",
+      "votedOn": "2026-07-24",
+      "result": "기권",
+      "billUrl": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_FIXTURE04"
+    },
+    {
+      "billId": "PRC_FIXTURE03",
+      "billName": "가상 주택임대차보호법 일부개정법률안",
+      "votedOn": "2026-06-30",
+      "result": "반대",
+      "billUrl": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_FIXTURE03"
+    },
+    {
+      "billId": "PRC_FIXTURE02",
+      "billName": "가상 도시철도법 일부개정법률안",
+      "votedOn": "2026-06-30",
+      "result": "찬성",
+      "billUrl": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_FIXTURE02"
+    },
+    {
+      "billId": "PRC_FIXTURE01",
+      "billName": "가상 국가재정법 일부개정법률안",
+      "votedOn": "2026-05-28",
+      "result": "불참",
+      "billUrl": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_FIXTURE01"
+    }
+  ],
+  "source": {
+    "sourceUrl": "https://open.assembly.go.kr/portal/openapi/fixture-votes",
+    "fetchedAt": "2026-07-30T09:00:00Z"
+  }
+}

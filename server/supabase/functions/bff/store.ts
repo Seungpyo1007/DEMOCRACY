@@ -221,6 +221,57 @@ export interface AreaRec {
   sigungu_code: string;
 }
 
+export interface LocalHeadRec {
+  office_id: string;
+  name: string;
+  party: string | null;
+  starts_on: string;
+  how: string;
+  election_id: string | null;
+  source_url: string;
+  checked_at: string;
+}
+
+/** A 시·도 or 시·군·구 head's office, with whoever holds it (null when nobody does). */
+export interface LocalOfficeRec {
+  id: string;
+  level: "metro" | "local";
+  code: string;
+  sido: string;
+  name: string;
+  source_url: string;
+  checked_at: string;
+  head: LocalHeadRec | null;
+}
+
+/** member_profiles: what KPA gathered about a member code. */
+export interface MemberProfileRec {
+  mona_cd: string;
+  name: string;
+  name_hanja: string | null;
+  name_en: string | null;
+  links: Record<string, string>;
+  source_url: string;
+  checked_at: string;
+}
+
+/** member_committees: one committee seat. ends_on is null while it is held. */
+export interface MemberCommitteeRec {
+  mona_cd: string;
+  assembly: number;
+  committee: string;
+  starts_on: string;
+  ends_on: string | null;
+  source_url: string;
+  checked_at: string;
+}
+
+export interface PartyMajorityRec {
+  bill_id: string;
+  majority: string | null;
+  voters: number;
+}
+
 export interface BridgeRec {
   bjd_code: string;
   hdong_code: string;
@@ -258,6 +309,22 @@ export interface ReadStore {
   pledgeBoard(districtId: string): Promise<{ board: PledgeBoardRec; pledges: PledgeRec[] } | null>;
   areasForSigungu(sgId: string, sigunguCodes: string[]): Promise<AreaRec[]>;
   bridgeFor(bjdCodes: string[]): Promise<BridgeRec[]>;
+  /** Every area row of one district. */
+  areasOfDistrict(sgId: string, sggCode: string): Promise<AreaRec[]>;
+  /** The 시·도 and 시·군·구 offices with these region codes, each with its holder. */
+  localOffices(codes: string[]): Promise<LocalOfficeRec[]>;
+  memberProfile(monaCd: string): Promise<MemberProfileRec | null>;
+  /** A member's plenary votes in a term, latest first. */
+  recentVotes(monaCd: string, age: number, limit: number): Promise<VoteRec[]>;
+  /** The bills with these ids, for their names and links. */
+  billsByIds(ids: string[]): Promise<BillRec[]>;
+  /**
+   * How the rest of the member's party voted on each bill: the most common of 찬성, 반대,
+   * 기권, or null on a tie. A bill no one else in the party voted on is left out.
+   */
+  partyMajorities(monaCd: string, billIds: string[]): Promise<PartyMajorityRec[]>;
+  /** Every committee seat of a member, latest start first. */
+  memberCommittees(monaCd: string): Promise<MemberCommitteeRec[]>;
   /** Every party on record and every ruling period; both are small curated tables. */
   partyBook(): Promise<{ parties: PartyRec[]; periods: RulingPeriodRec[] }>;
 }
@@ -284,6 +351,10 @@ export interface MemoryTables {
   portraits: PortraitRec[];
   parties: PartyRec[];
   rulingPeriods: RulingPeriodRec[];
+  localOffices: Omit<LocalOfficeRec, "head">[];
+  localHeads: LocalHeadRec[];
+  memberProfiles: MemberProfileRec[];
+  memberCommittees: MemberCommitteeRec[];
 }
 
 export function emptyTables(): MemoryTables {
@@ -307,6 +378,10 @@ export function emptyTables(): MemoryTables {
     portraits: [],
     parties: [],
     rulingPeriods: [],
+    localOffices: [],
+    localHeads: [],
+    memberProfiles: [],
+    memberCommittees: [],
   };
 }
 
@@ -490,6 +565,66 @@ export class MemoryStore implements ReadStore {
   }
   bridgeFor(bjdCodes: string[]) {
     return Promise.resolve(this.t.bridge.filter((b) => bjdCodes.includes(b.bjd_code)));
+  }
+  areasOfDistrict(sgId: string, sggCode: string) {
+    return Promise.resolve(
+      this.t.areas.filter((a) => a.election_sg_id === sgId && a.sgg_code === sggCode),
+    );
+  }
+  localOffices(codes: string[]) {
+    return Promise.resolve(
+      this.t.localOffices.filter((o) => codes.includes(o.code)).map((o): LocalOfficeRec => ({
+        ...o,
+        head: this.t.localHeads.find((h) => h.office_id === o.id) ?? null,
+      })),
+    );
+  }
+  memberProfile(monaCd: string) {
+    return Promise.resolve(this.t.memberProfiles.find((p) => p.mona_cd === monaCd) ?? null);
+  }
+  recentVotes(monaCd: string, age: number, limit: number) {
+    // bill_votes rows carry their term; a test row without one counts as this term.
+    const ofTerm = (v: VoteRec) => ((v as VoteRec & { age?: number }).age ?? age) === age;
+    return Promise.resolve(
+      this.t.votes.filter((v) => v.mona_cd === monaCd && ofTerm(v))
+        .sort((a, b) => b.vote_at.localeCompare(a.vote_at) || a.bill_id.localeCompare(b.bill_id))
+        .slice(0, limit),
+    );
+  }
+  billsByIds(ids: string[]) {
+    return Promise.resolve(this.t.bills.filter((b) => ids.includes(b.bill_id)));
+  }
+  partyMajorities(monaCd: string, billIds: string[]) {
+    const party = this.t.members.find((m) => m.mona_cd === monaCd && m.is_current)?.party;
+    const mates = new Set(
+      this.t.members.filter((m) => m.is_current && m.party === party && m.mona_cd !== monaCd)
+        .map((m) => m.mona_cd),
+    );
+    const out: PartyMajorityRec[] = [];
+    for (const id of billIds) {
+      const tally = new Map<string, number>();
+      for (const v of this.t.votes) {
+        if (v.bill_id !== id || !mates.has(v.mona_cd) || v.result === NON_PARTICIPATION) continue;
+        tally.set(v.result, (tally.get(v.result) ?? 0) + 1);
+      }
+      if (tally.size === 0) continue;
+      const top = Math.max(...tally.values());
+      const leaders = [...tally].filter(([, n]) => n === top);
+      out.push({
+        bill_id: id,
+        majority: leaders.length === 1 ? leaders[0][0] : null,
+        voters: [...tally.values()].reduce((a, b) => a + b, 0),
+      });
+    }
+    return Promise.resolve(out);
+  }
+  memberCommittees(monaCd: string) {
+    return Promise.resolve(
+      this.t.memberCommittees.filter((c) => c.mona_cd === monaCd)
+        .sort((a, b) =>
+          b.starts_on.localeCompare(a.starts_on) || a.committee.localeCompare(b.committee)
+        ),
+    );
   }
   partyBook() {
     return Promise.resolve({ parties: this.t.parties, periods: this.t.rulingPeriods });
@@ -710,6 +845,66 @@ export class PostgrestStore implements ReadStore {
     return this.db.select<BridgeRec>("bjdong_hdong", {
       select: "bjd_code,hdong_code",
       bjd_code: inList(bjdCodes),
+    });
+  }
+  areasOfDistrict(sgId: string, sggCode: string) {
+    return this.db.select<AreaRec>("district_areas", {
+      select: "election_sg_id,sgg_code,hdong_code,hdong_name,sigungu_code",
+      election_sg_id: `eq.${sgId}`,
+      sgg_code: `eq.${sggCode}`,
+    });
+  }
+  async localOffices(codes: string[]) {
+    if (codes.length === 0) return [];
+    const rows = await this.db.select<
+      Omit<LocalOfficeRec, "head"> & { local_heads: LocalHeadRec | LocalHeadRec[] | null }
+    >("local_offices", {
+      select: "id,level,code,sido,name,source_url,checked_at," +
+        "local_heads(office_id,name,party,starts_on,how,election_id,source_url,checked_at)",
+      code: inList(codes),
+    });
+    // office_id is local_heads' primary key, so PostgREST embeds one object, not a list.
+    return rows.map(({ local_heads, ...o }) => ({
+      ...o,
+      head: Array.isArray(local_heads) ? local_heads[0] ?? null : local_heads,
+    }));
+  }
+  recentVotes(monaCd: string, age: number, limit: number) {
+    return this.db.select<VoteRec>("bill_votes", {
+      select: `bill_id,mona_cd,result,vote_at,${SRC}`,
+      mona_cd: `eq.${monaCd}`,
+      age: `eq.${age}`,
+      order: "vote_at.desc,bill_id.asc",
+      limit: String(limit),
+    });
+  }
+  billsByIds(ids: string[]) {
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.db.select<BillRec>("bills", {
+      select: "bill_id,bill_name,age,rst_mona_cd,propose_dt,committee_dt,cmt_proc_dt," +
+        `proc_result,detail_link,${SRC}`,
+      bill_id: inList(ids),
+    });
+  }
+  partyMajorities(monaCd: string, billIds: string[]) {
+    if (billIds.length === 0) return Promise.resolve([]);
+    return this.db.rpc<PartyMajorityRec[]>("bff_party_majorities", {
+      p_mona_cd: monaCd,
+      p_bill_ids: billIds,
+    });
+  }
+  async memberProfile(monaCd: string) {
+    const rows = await this.db.select<MemberProfileRec>("member_profiles", {
+      select: "mona_cd,name,name_hanja,name_en,links,source_url,checked_at",
+      mona_cd: `eq.${monaCd}`,
+    });
+    return rows[0] ?? null;
+  }
+  memberCommittees(monaCd: string) {
+    return this.db.select<MemberCommitteeRec>("member_committees", {
+      select: "mona_cd,assembly,committee,starts_on,ends_on,source_url,checked_at",
+      mona_cd: `eq.${monaCd}`,
+      order: "starts_on.desc,committee.asc",
     });
   }
   async partyBook() {

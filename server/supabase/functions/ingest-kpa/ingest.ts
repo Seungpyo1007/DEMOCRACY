@@ -17,8 +17,10 @@ export const SCHEMA_VERSION = 1;
 const ASSEMBLY_LICENSES = new Set(["unconfirmed", "kogl-1", "permitted"]);
 
 /**
- * The files this pass reads. people.json only maps a photo's person to a mona_cd, and
- * terms.json only says who sits in the Assembly today.
+ * The files this pass reads. people.json maps a photo's person to a mona_cd, names the
+ * local heads and gives every Assembly member's profile; terms.json says who sits in the
+ * Assembly and who holds a local office today; offices.json is read for the 시·도 and
+ * 시·군·구 offices only.
  */
 export const KPA_FILES = [
   "parties.json",
@@ -27,7 +29,20 @@ export const KPA_FILES = [
   "photos.json",
   "people.json",
   "terms.json",
+  "offices.json",
 ] as const;
+
+/**
+ * Files a release may lack. committees.json arrived in v2026.11.29; an older release,
+ * pinned to roll back, leaves member_committees as it was instead of failing.
+ */
+export const KPA_OPTIONAL_FILES = ["committees.json"] as const;
+
+/** KPA's office types for local government heads, and the level each one is stored as. */
+const LOCAL_LEVELS: Record<string, "metro" | "local"> = {
+  "metro-head": "metro",
+  "local-head": "local",
+};
 
 export interface KpaIngestDeps {
   db: Postgrest;
@@ -153,6 +168,31 @@ function firstUrl(v: unknown, field: string): string {
   return url;
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function day(v: unknown, field: string): string {
+  if (typeof v !== "string" || !DAY.test(v)) throw new Error(`${field} must be YYYY-MM-DD`);
+  return v;
+}
+
+function optionalText(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/** SNS and homepage links, kept only as http(s) URLs. Anything else refuses the release. */
+function links(v: unknown, field: string): Record<string, string> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new Error(`${field}: links is not a map`);
+  const out: Record<string, string> = {};
+  for (const [kind, url] of Object.entries(v as J)) {
+    if (typeof url !== "string" || !/^https?:\/\/[^\s/]+/.test(url)) {
+      throw new Error(`${field}: ${kind} link is not an http(s) URL`);
+    }
+    out[kind] = url;
+  }
+  return out;
+}
+
 export interface Dump {
   parties: J[];
   rulingPeriods: J[];
@@ -160,6 +200,9 @@ export interface Dump {
   photos: J[];
   people: J[];
   terms: J[];
+  offices: J[];
+  /** Absent in releases before committees.json existed. */
+  committees?: J[] | null;
 }
 
 /** Turns the dump into kpa_apply's arguments. Throws on anything kpa_apply cannot take. */
@@ -217,8 +260,10 @@ export function toApplyArgs(dump: Dump, today: string) {
   });
 
   // pledge_boards holds the sitting Assembly, whose districts KPA names by NEC code. A
-  // board for an earlier term (assembly/<slug>-<term>) has nowhere to go and is counted.
+  // board for an earlier term (assembly/<slug>-<term>) has nowhere to go and is counted,
+  // and so is a board for any other office (president, local heads) KPA ships.
   let pastTermBoards = 0;
+  let otherOfficeBoards = 0;
   const current = dump.pledges.filter((b) => {
     const office = String(b.office ?? "");
     if (/^assembly\/nec-[0-9a-z]+$/.test(office)) return true;
@@ -226,7 +271,11 @@ export function toApplyArgs(dump: Dump, today: string) {
       pastTermBoards++;
       return false;
     }
-    throw new Error(`pledges: office ${b.office} is not assembly/<district id>`);
+    if (/^[a-z-]+\/[0-9a-z-]+$/.test(office) && !office.startsWith("assembly/")) {
+      otherOfficeBoards++;
+      return false;
+    }
+    throw new Error(`pledges: office ${b.office} is not <type>/<id>`);
   });
 
   const seen = new Set<string>();
@@ -278,7 +327,130 @@ export function toApplyArgs(dump: Dump, today: string) {
     license_note: typeof p.decision === "string" ? p.decision : null,
   }));
 
-  return { parties, rulingPeriods, boards, photos, sameName, pastTermBoards };
+  // Everyone KPA links to an Assembly member code, sitting or not: the member page shows
+  // earlier terms too. Both tables are KPA's and replaced whole.
+  const memberProfiles = dump.people.filter((p) => monaCd.get(String(p.id))).map((p) => {
+    const field = `people ${p.id}`;
+    const name = optionalText(p.name);
+    if (!name) throw new Error(`${field}: no name`);
+    const gender = p.gender ?? null;
+    if (gender !== null && gender !== "male" && gender !== "female") {
+      throw new Error(`${field}: gender ${gender} is not male or female`);
+    }
+    return {
+      mona_cd: monaCd.get(String(p.id))!,
+      kpa_person_id: String(p.id),
+      name,
+      name_hanja: optionalText(p.name_hanja),
+      name_en: optionalText(p.name_en),
+      gender,
+      links: links(p.links, field),
+      source_url: firstUrl(p.source_urls, field),
+      checked_at: day(p.checked_at, `${field} checked_at`),
+    };
+  });
+
+  const memberCommittees = dump.committees == null ? null : dump.committees.flatMap((c) => {
+    const field = `committees ${c.person_id}`;
+    const mona = monaCd.get(String(c.person_id));
+    if (!mona) throw new Error(`${field}: no Assembly member code`);
+    const sourceUrl = firstUrl(c.source_urls, field);
+    const checkedAt = day(c.checked_at, `${field} checked_at`);
+    const list = (Array.isArray(c.memberships) ? c.memberships : []) as J[];
+    return list.map((m) => {
+      const assembly = m.assembly;
+      if (typeof assembly !== "number" || !Number.isInteger(assembly) || assembly < 1) {
+        throw new Error(`${field}: assembly ${assembly} is not a term number`);
+      }
+      const committee = optionalText(m.committee);
+      if (!committee) throw new Error(`${field}: a membership without a committee`);
+      const startsOn = day(m.from, `${field} ${committee} from`);
+      const endsOn = m.to === null || m.to === undefined
+        ? null
+        : day(m.to, `${field} ${committee} to`);
+      if (endsOn !== null && endsOn < startsOn) {
+        throw new Error(`${field} ${committee}: ends before it starts`);
+      }
+      return {
+        mona_cd: mona,
+        assembly,
+        committee,
+        starts_on: startsOn,
+        ends_on: endsOn,
+        source_url: sourceUrl,
+        checked_at: checkedAt,
+      };
+    });
+  });
+
+  const localOffices = dump.offices.filter((o) => String(o.type) in LOCAL_LEVELS).map((o) => {
+    const level = LOCAL_LEVELS[String(o.type)];
+    const code = String(o.id ?? "");
+    if (!(level === "metro" ? /^[0-9]{2}$/ : /^[0-9]{5}$/).test(code)) {
+      throw new Error(
+        `offices ${o.type}/${o.id}: id is not a ${level === "metro" ? 2 : 5}-digit code`,
+      );
+    }
+    if (typeof o.name !== "string" || !o.name || typeof o.sido !== "string" || !o.sido) {
+      throw new Error(`offices ${o.type}/${o.id} needs name and sido`);
+    }
+    return {
+      id: `${o.type}/${code}`,
+      level,
+      code,
+      sido: o.sido,
+      name: o.name,
+      source_url: firstUrl(o.source_urls, `offices ${o.type}/${o.id}`),
+      checked_at: o.checked_at,
+    };
+  });
+
+  // The holder is the open term; if KPA ever lists two, the later start wins.
+  const officeIds = new Set(localOffices.map((o) => o.id));
+  const personName = new Map(dump.people.map((p) => [String(p.id), String(p.name ?? "")]));
+  const holder = new Map<string, J>();
+  for (const t of dump.terms) {
+    const office = String(t.office ?? "");
+    if (!(office.split("/")[0] in LOCAL_LEVELS)) continue;
+    if (t.ends_on !== null && t.ends_on !== undefined && String(t.ends_on) < today) continue;
+    if (!officeIds.has(office)) throw new Error(`terms ${office}: no such office`);
+    const seen = holder.get(office);
+    if (!seen || String(t.starts_on) > String(seen.starts_on)) holder.set(office, t);
+  }
+  const localHeads = [...holder.entries()].map(([office, t]) => {
+    const name = personName.get(String(t.person_id));
+    if (!name) throw new Error(`terms ${office}: person ${t.person_id} unknown`);
+    let party: string | null = null;
+    if (t.party_id !== null && t.party_id !== undefined) {
+      party = partyName.get(String(t.party_id)) ?? null;
+      if (!party) throw new Error(`terms ${office}: party ${t.party_id} unknown`);
+    }
+    return {
+      office_id: office,
+      kpa_person_id: String(t.person_id),
+      name,
+      party,
+      starts_on: t.starts_on,
+      how: String(t.how ?? "elected"),
+      election_id: typeof t.election_id === "string" ? t.election_id : null,
+      source_url: firstUrl(t.source_urls, `terms ${office}`),
+      checked_at: t.checked_at,
+    };
+  });
+
+  return {
+    parties,
+    rulingPeriods,
+    boards,
+    photos,
+    sameName,
+    pastTermBoards,
+    otherOfficeBoards,
+    localOffices,
+    localHeads,
+    memberProfiles,
+    memberCommittees,
+  };
 }
 
 async function release(deps: KpaIngestDeps, tag: string | null): Promise<Release> {
@@ -319,6 +491,10 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
   const manifest = checkManifest(parse(await asset("manifest.json"), "manifest.json"), tag);
   const files: Record<string, J[]> = {};
   for (const name of KPA_FILES) files[name] = await verifyFile(manifest, name, await asset(name));
+  // An optional file is read when the manifest lists it, and then checked like the rest.
+  for (const name of KPA_OPTIONAL_FILES) {
+    if (manifest.files[name]) files[name] = await verifyFile(manifest, name, await asset(name));
+  }
 
   const today = kstToday(deps.now?.() ?? new Date());
   const args = toApplyArgs({
@@ -328,6 +504,8 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
     photos: files["photos.json"],
     people: files["people.json"],
     terms: files["terms.json"],
+    offices: files["offices.json"],
+    committees: files["committees.json"] ?? null,
   }, today);
 
   const applied = await deps.db.rpc<J>("kpa_apply", {
@@ -338,11 +516,16 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
     p_ruling_periods: args.rulingPeriods,
     p_boards: args.boards,
     p_photos: args.photos,
+    p_local_offices: args.localOffices,
+    p_local_heads: args.localHeads,
+    p_member_profiles: args.memberProfiles,
+    p_member_committees: args.memberCommittees,
   });
   return {
     tag,
     ...applied,
     partiesSharingName: args.sameName,
     pastTermBoards: args.pastTermBoards,
+    otherOfficeBoards: args.otherOfficeBoards,
   };
 }
