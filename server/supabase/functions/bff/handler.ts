@@ -2,6 +2,7 @@
 //   GET /districts/{id}/profile | /history | /pledges | /results | /direction
 //   GET /districts/{id}/bills?months=N (the incumbent's recent 대표발의 bills, for on-device AI)
 //   GET /districts/{id}/member (the incumbent's names, links and committee seats)
+//   GET /districts/{id}/votes?limit=N (the incumbent's plenary votes, latest first)
 //   GET /address/search?q=
 //   GET /location/district?lat=&lng=
 //   /me/... (account routes, signed-in only; see account.ts)
@@ -31,6 +32,7 @@ import { handleModeration } from "./moderation.ts";
 import { buildDirection } from "./direction.ts";
 import { buildDistrictLocal, buildLocalProfile, localFor } from "./local.ts";
 import { buildMember } from "./member.ts";
+import { buildVotes, parseVoteLimit } from "./votes.ts";
 import { districtForPlace, suggestionsFor } from "./mapping.ts";
 import { buildResults } from "./results.ts";
 import { handleResidency, type ResidencyContext } from "./residency.ts";
@@ -49,6 +51,11 @@ export interface BffDeps {
   /** Source of randomness for 활동명 draws and tokens; crypto.getRandomValues by default. */
   randomBytes?: (n: number) => Uint8Array;
   now?: () => Date;
+  /**
+   * Sends how the rest of the member's party voted next to each vote. Off until the legal
+   * check (docs/ELECTION_LAW.md); off means the field is not sent at all.
+   */
+  votePartyComparison?: boolean;
   /** Error reporter; receives no request data. */
   logError?: (message: string) => void;
 }
@@ -111,7 +118,7 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
       if (req.method !== "GET") throw new ApiError("bad_request", "Only GET is supported.");
 
       const district =
-        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local|member)$/
+        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local|member|votes)$/
           .exec(path);
       if (district) {
         const [, id, what] = district;
@@ -121,6 +128,11 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         }
         if (what === "history") {
           return respond(await buildHistory(deps.store, id, now()), PROFILE_CACHE);
+        }
+        if (what === "votes") {
+          const limit = parseVoteLimit(url.searchParams.get("limit"));
+          const comparison = deps.votePartyComparison === true;
+          return respond(await buildVotes(deps.store, id, limit, comparison), PROFILE_CACHE);
         }
         if (what === "member") {
           return respond(await buildMember(deps.store, id), PROFILE_CACHE);

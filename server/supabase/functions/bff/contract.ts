@@ -526,6 +526,44 @@ export function validateMemberDetail(json: unknown): string[] {
   return errs;
 }
 
+const VOTE_RESULTS = ["찬성", "반대", "기권", "불참"];
+
+/**
+ * MemberVotes.fromJson: GET /districts/{id}/votes. `party` on an item and
+ * `partyComparison` are sent only while the comparison is switched on, and then together.
+ */
+export function validateMemberVotes(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["votes: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  const items = Array.isArray(json.items) ? json.items : null;
+  if (items === null) return [...errs, "items: list required"];
+  if (items.length > 0 || json.source !== null) source(json.source, "source", errs);
+  const comparing = json.partyComparison !== undefined;
+  if (comparing) {
+    const c = json.partyComparison;
+    if (!isMap(c) || !nonEmpty(c.method)) errs.push("partyComparison: method required");
+  }
+  items.forEach((v, i) => {
+    const f = `items[${i}]`;
+    if (!isMap(v)) return errs.push(`${f}: object`);
+    if (!nonEmpty(v.billId) || !nonEmpty(v.billName)) errs.push(`${f}: billId and billName`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.votedOn))) errs.push(`${f}.votedOn: date`);
+    if (!VOTE_RESULTS.includes(String(v.result))) errs.push(`${f}.result: 찬성/반대/기권/불참`);
+    if (!nonEmpty(v.billUrl) || !/^https?:\/\//.test(v.billUrl)) errs.push(`${f}.billUrl`);
+    if (!comparing && v.party !== undefined) errs.push(`${f}.party: sent without partyComparison`);
+    if (comparing && v.party !== null) {
+      const p = v.party;
+      if (!isMap(p)) return errs.push(`${f}.party: object or null`);
+      if (p.majority !== null && !["찬성", "반대", "기권"].includes(String(p.majority))) {
+        errs.push(`${f}.party.majority: 찬성/반대/기권 or null`);
+      }
+      if (!Number.isInteger(p.voters) || (p.voters as number) < 1) errs.push(`${f}.party.voters`);
+    }
+  });
+  return errs;
+}
+
 /** ReviewBoard.fromJson: summary {average, respondents:int, axes[]}, reviews[]. */
 export function validateReviewBoard(json: unknown): string[] {
   const errs: string[] = [];
