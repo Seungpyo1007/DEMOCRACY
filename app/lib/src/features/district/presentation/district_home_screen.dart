@@ -14,6 +14,8 @@ import 'package:democracy/src/features/account/presentation/account_screens.dart
 import 'package:democracy/src/features/district/application/district_providers.dart';
 import 'package:democracy/src/features/district/domain/district_profile.dart';
 import 'package:democracy/src/features/district/domain/legislator_record.dart';
+import 'package:democracy/src/features/local_heads/presentation/local_heads_section.dart';
+import 'package:democracy/src/features/member/application/member_providers.dart';
 import 'package:democracy/src/features/onboarding/domain/address_search.dart';
 import 'package:democracy/src/features/pledges/application/pledge_providers.dart';
 import 'package:democracy/src/features/pledges/domain/pledge.dart';
@@ -141,6 +143,14 @@ class DistrictHomeScreen extends ConsumerWidget {
                     index: 4,
                     child: Padding(
                       padding: kPagePadding,
+                      child: LocalHeadsSection(number: '03'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x8),
+                  const RevealIn(
+                    index: 5,
+                    child: Padding(
+                      padding: kPagePadding,
                       child: _HistorySection(),
                     ),
                   ),
@@ -158,6 +168,55 @@ class DistrictHomeScreen extends ConsumerWidget {
 abstract final class DistrictHomeKeys {
   static const pledges = ValueKey('district-home-pledges');
   static const history = ValueKey('district-home-history');
+  static const member = ValueKey('district-home-member');
+  static const nextMeeting = ValueKey('district-home-next-meeting');
+}
+
+/// The first meeting on the member's calendar, one line that opens their page.
+///
+/// Drawn only once the schedule has loaded and has something on it: a line
+/// that says "loading" or "nothing" here would push the seat down for no
+/// news. The member page says both in full.
+class _NextMeeting extends ConsumerWidget {
+  const _NextMeeting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final next = ref.watch(memberScheduleProvider).value?.meetings.firstOrNull;
+    if (next == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.x4),
+      child: RuledRow(
+        key: DistrictHomeKeys.nextMeeting,
+        minHeight: 44,
+        onTap: () => context.go(AppRoutes.member),
+        child: Row(
+          children: [
+            Text(
+              '다음 일정',
+              style: AppTextStyles.ctaSmall.copyWith(
+                fontSize: 13,
+                color: AppColors.neutral600,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Expanded(
+              child: Text(
+                '${next.day.month}월 ${next.day.day}일'
+                '${next.time == null ? '' : ' ${next.time}'} ${next.label}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.cardBody.copyWith(color: AppColors.ink),
+              ),
+            ),
+            const Icon(Icons.chevron_right, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Section 03: where the district has been, one row that opens the history.
@@ -174,7 +233,7 @@ class _HistorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(number: '03', label: '역사'),
+        const SectionHeader(number: '04', label: '역사'),
         RuledRow(
           key: DistrictHomeKeys.history,
           onTap: () => context.go(AppRoutes.history),
@@ -307,7 +366,16 @@ class _IncumbentSectionState extends State<_IncumbentSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(number: '01', label: '현직 의원'),
+        SectionHeader(
+          number: '01',
+          label: '현직 의원',
+          trailing: TextLink(
+            key: DistrictHomeKeys.member,
+            label: '의원 정보 →',
+            small: true,
+            onTap: () => context.go(AppRoutes.member),
+          ),
+        ),
         const SizedBox(height: AppSpacing.x4),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -361,6 +429,7 @@ class _IncumbentSectionState extends State<_IncumbentSection> {
           const SizedBox(height: AppSpacing.x1),
           PortraitCredit(incumbent.portraitCredit!),
         ],
+        const _NextMeeting(),
         // No margin note on the tenure: the payload carries no election
         // years, and a note the data cannot back would be an invented fact.
         if (stats.isNotEmpty) ...[

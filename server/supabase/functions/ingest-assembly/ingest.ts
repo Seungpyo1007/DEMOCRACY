@@ -1,6 +1,7 @@
 // 열린국회정보 ingest: members (daily), bills + plenary votes (every 6h), member portraits
-// copied into Storage (daily, `mode=portraits`), and a by-hand backfill of an earlier
-// term's bills (`mode=bills_backfill`).
+// copied into Storage (daily, `mode=portraits`), the plenary and committee schedule
+// (twice a day, `mode=schedule`), and a by-hand backfill of an earlier term's bills
+// (`mode=bills_backfill`).
 // Every run writes raw pages first, then upserts normalized rows. Idempotent.
 
 import { ASSEMBLY_SERVICES, fetchAssemblyAll, fetchAssemblyPages } from "../_shared/assembly.ts";
@@ -12,9 +13,11 @@ import {
   normalizeBill,
   normalizeMember,
   normalizePortrait,
+  normalizeSchedule,
   normalizeVote,
   PLENARY_VOTED_RESULTS,
   redactAssemblyPayload,
+  scheduleId,
 } from "../_shared/normalize_assembly.ts";
 import { inList, type Postgrest } from "../_shared/postgrest.ts";
 import { isPresentableSourceUrl, SOURCES } from "../_shared/provenance.ts";
@@ -73,6 +76,8 @@ export async function ingestPortraits(deps: AssemblyIngestDeps) {
   const batch = todo.slice(0, deps.portraitBatch ?? 60);
 
   let failed = 0;
+  // Why copies failed, by reason, so the job's answer says what the Assembly sent back.
+  const reasons: Record<string, number> = {};
   const rows: object[] = [];
   for (const m of batch) {
     try {
@@ -96,9 +101,11 @@ export async function ingestPortraits(deps: AssemblyIngestDeps) {
         sha256: sha,
         fetched_at: fetchedAt,
       });
-    } catch {
+    } catch (e) {
       // One bad image does not stop the rest; it is tried again tomorrow.
       failed += 1;
+      const reason = e instanceof Error ? e.message : String(e);
+      reasons[reason] = (reasons[reason] ?? 0) + 1;
     }
   }
   if (rows.length > 0) await deps.db.upsert("portraits", rows, "mona_cd");
@@ -106,6 +113,7 @@ export async function ingestPortraits(deps: AssemblyIngestDeps) {
     candidates: todo.length,
     copied: rows.length,
     failed,
+    reasons,
     remaining: todo.length - batch.length,
   };
 }
@@ -350,6 +358,61 @@ export async function ingestVotes(deps: AssemblyIngestDeps) {
   return { billsChecked: todo.length, votes };
 }
 
+/** "2026-12" for the month `offset` months from `day`'s, in KST. */
+function kstMonth(day: Date, offset: number): string {
+  const kst = new Date(day.getTime() + 9 * 3600_000);
+  const d = new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() + offset, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/**
+ * Last month, this month and next month, in KST. Each month is replaced whole: a meeting
+ * that was moved or dropped is deleted. A month that comes back empty is left alone, so
+ * an upstream outage does not wipe the calendar.
+ */
+export async function ingestSchedule(deps: AssemblyIngestDeps) {
+  const now = deps.now?.() ?? new Date();
+  const fetchedAt = now.toISOString();
+  const months = [-1, 0, 1].map((o) => kstMonth(now, o));
+  const out: Record<string, number> = {};
+  for (const month of months) {
+    const params = { SCH_DT: month };
+    const rows = await fetchAssemblyAll(ASSEMBLY_SERVICES.schedule, params, {
+      fetch: deps.fetch,
+      key: deps.key,
+      retry: deps.retry,
+      pageSize: deps.pageSize,
+      onPage: rawSink(
+        deps,
+        ASSEMBLY_SERVICES.schedule,
+        params,
+        SOURCES.assemblySchedule.url,
+        fetchedAt,
+      ),
+    });
+    const kept = rows.map((r) => normalizeSchedule(r, fetchedAt)).filter((r) => r !== null);
+    // The feed's own month filter is a prefix match; keep only this month's days.
+    const inMonth = kept.filter((r) => r.held_on.startsWith(`${month}-`));
+    if (inMonth.length === 0) {
+      out[month] = 0;
+      continue;
+    }
+    const byId = new Map<string, object>();
+    for (const r of inMonth) byId.set(await scheduleId(r), r);
+    await deps.db.upsert(
+      "assembly_schedule",
+      [...byId].map(([id, r]) => ({ id, month, ...r })),
+      "id",
+    );
+    await deps.db.delete("assembly_schedule", {
+      month: `eq.${month}`,
+      fetched_at: `lt.${fetchedAt}`,
+    });
+    out[month] = byId.size;
+  }
+  return { schedule: out };
+}
+
 export async function runAssemblyIngest(
   mode: string,
   deps: AssemblyIngestDeps,
@@ -366,6 +429,8 @@ export async function runAssemblyIngest(
       return { bills: await ingestBills(deps), votes: await ingestVotes(deps) };
     case "portraits":
       return await ingestPortraits(deps);
+    case "schedule":
+      return await ingestSchedule(deps);
     case "bills_backfill": {
       const age = intParam(params, "age");
       if (age === undefined) throw new RangeError("bills_backfill needs age, e.g. age=21");
@@ -377,7 +442,7 @@ export async function runAssemblyIngest(
     }
     default:
       throw new RangeError(
-        `unknown mode "${mode}" (members | bills | votes | bills_votes | portraits | bills_backfill)`,
+        `unknown mode "${mode}" (members | bills | votes | bills_votes | portraits | schedule | bills_backfill)`,
       );
   }
 }

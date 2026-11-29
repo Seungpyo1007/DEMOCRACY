@@ -52,6 +52,10 @@ abstract final class AppRoutes {
   static const history = '/history';
   static const tracker = '/tracker';
   static const historySegment = 'history';
+
+  /// The sitting member's page, opened from the home's 현직 의원 section.
+  static const member = '/member';
+  static const memberSegment = 'member';
   static const trackerSegment = 'tracker';
 
   static const aiMatch = '/ai-match';

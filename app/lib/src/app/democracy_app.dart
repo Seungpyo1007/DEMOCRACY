@@ -4,6 +4,7 @@ import 'package:democracy/src/core/auth/address_controller.dart';
 import 'package:democracy/src/design/app_page_background.dart';
 import 'package:democracy/src/design/app_theme.dart';
 import 'package:democracy/src/features/account/presentation/account_screens.dart';
+import 'package:democracy/src/features/member/application/home_widget_sync.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +33,9 @@ class DemocracyApp extends ConsumerWidget {
     }
 
     final router = ref.watch(appRouterProvider);
+    // Listened to, not watched: the widgets follow the district without the
+    // app rebuilding when they have been told.
+    ref.listen(homeWidgetSyncProvider, (_, _) {});
 
     return MaterialApp.router(
       title: 'DEMOCRACY',

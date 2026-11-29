@@ -164,6 +164,59 @@ export function normalizeVote(row: AssemblyRow, fetchedAt: string): BillVoteRow 
   };
 }
 
+export const SCHEDULE_KINDS = new Set<string>(["본회의", "위원회", "전원위"]);
+
+export interface ScheduleRow {
+  kind: string;
+  title: string;
+  held_on: string;
+  time_text: string | null;
+  meeting_div: string | null;
+  committee: string | null;
+  session: string | null;
+  degree: string | null;
+  place: string | null;
+  source_url: string;
+  publisher: string;
+  fetched_at: string;
+}
+
+/**
+ * ALLSCHEDULE. Rows of other kinds (기자회견, 국회행사, 의장단 일정) are dropped, as is a
+ * committee meeting with no committee name.
+ */
+export function normalizeSchedule(row: AssemblyRow, fetchedAt: string): ScheduleRow | null {
+  const kind = str(row.SCH_KIND);
+  const title = str(row.SCH_CN);
+  const day = str(row.SCH_DT);
+  const committee = str(row.CMIT_NM);
+  if (!kind || !SCHEDULE_KINDS.has(kind) || !title || !day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    return null;
+  }
+  if (kind === "위원회" && !committee) return null;
+  return {
+    kind,
+    title,
+    held_on: day,
+    time_text: str(row.SCH_TM),
+    meeting_div: str(row.CONF_DIV),
+    committee: kind === "위원회" ? committee : null,
+    session: str(row.CONF_SESS),
+    degree: str(row.CONF_DGR),
+    place: str(row.EV_PLC),
+    source_url: SOURCES.assemblySchedule.url,
+    publisher: SOURCES.assemblySchedule.publisher,
+    fetched_at: fetchedAt,
+  };
+}
+
+/** The row's key: the same meeting published twice gives the same id. */
+export async function scheduleId(r: ScheduleRow): Promise<string> {
+  const text = [r.kind, r.held_on, r.time_text ?? "", r.committee ?? "", r.title].join("\u001f");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
  * Raw payload minimisation: staff names (private individuals) and birth dates
  * are removed before a members page is written to raw_assembly.

@@ -424,6 +424,202 @@ export function validateAddressSuggestions(json: unknown): string[] {
     if (!isMap(d) || !nonEmpty(d.id) || !nonEmpty(d.displayName)) {
       errs.push(`suggestions[${i}]: district id/displayName`);
     }
+    // Optional: an app from before #98 never reads it.
+    if (s.local !== undefined) localPair(s.local, `suggestions[${i}].local`, errs);
+  });
+  return errs;
+}
+
+/** LocalRef.fromJson: a 2-digit 시·도 or 5-digit 시·군·구 code, and the office's name. */
+function localRef(v: unknown, level: "metro" | "local", field: string, errs: string[]) {
+  if (v === null) return;
+  if (!isMap(v)) return errs.push(`${field}: object or null`);
+  if (!(level === "metro" ? /^[0-9]{2}$/ : /^[0-9]{5}$/).test(String(v.id))) {
+    errs.push(`${field}.id: ${level === "metro" ? 2 : 5}-digit code`);
+  }
+  if (v.level !== level) errs.push(`${field}.level: ${level}`);
+  if (!nonEmpty(v.name) || !nonEmpty(v.displayName)) errs.push(`${field}: name/displayName`);
+}
+
+function localPair(v: unknown, field: string, errs: string[]) {
+  if (!isMap(v)) return errs.push(`${field}: object required`);
+  localRef(v.metro, "metro", `${field}.metro`, errs);
+  localRef(v.local, "local", `${field}.local`, errs);
+}
+
+/** DistrictLocal.fromJson: GET /districts/{id}/local. */
+export function validateDistrictLocal(json: unknown): string[] {
+  const errs: string[] = [];
+  localPair(json, "local", errs);
+  if (isMap(json) && typeof json.needsAddress !== "boolean") {
+    errs.push("needsAddress: bool required");
+  }
+  return errs;
+}
+
+/** LocalProfile.fromJson: GET /local/{code}/profile. head is null when nobody holds it. */
+export function validateLocalProfile(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["profile: object required"];
+  const o = json.office;
+  if (!isMap(o)) {
+    errs.push("office: object required");
+  } else {
+    localRef(o, o.level === "metro" ? "metro" : "local", "office", errs);
+    if (!nonEmpty(o.sido)) errs.push("office.sido: required");
+  }
+  source(json.source, "source", errs);
+  const h = json.head;
+  if (h !== null) {
+    if (!isMap(h)) return [...errs, "head: object or null"];
+    if (!nonEmpty(h.name)) errs.push("head.name: required");
+    if (!nonEmpty(h.party)) errs.push("head.party: required");
+    partyInfo(h, "head", errs);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(h.startsOn))) errs.push("head.startsOn: date");
+    if (!nonEmpty(h.how)) errs.push("head.how: required");
+    source(h.source, "head.source", errs);
+  }
+  return errs;
+}
+
+/** MemberDetail.fromJson: GET /districts/{id}/member. profile and committees may be null. */
+export function validateMemberDetail(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["member: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  source(json.source, "source", errs);
+  const p = json.profile;
+  if (p !== null) {
+    if (!isMap(p)) return [...errs, "profile: object or null"];
+    for (const k of ["nameHanja", "nameEn"]) {
+      if (p[k] !== null && !nonEmpty(p[k])) errs.push(`profile.${k}: string or null`);
+    }
+    const links = Array.isArray(p.links) ? p.links : null;
+    if (links === null) errs.push("profile.links: list required");
+    links?.forEach((l, i) => {
+      if (!isMap(l) || !nonEmpty(l.kind) || !nonEmpty(l.label)) {
+        return errs.push(`profile.links[${i}]: kind and label`);
+      }
+      if (!nonEmpty(l.url) || !/^https?:\/\//.test(l.url)) {
+        errs.push(`profile.links[${i}].url: http(s) URL`);
+      }
+    });
+    source(p.source, "profile.source", errs);
+  }
+  const c = json.committees;
+  if (c !== null) {
+    if (!isMap(c)) return [...errs, "committees: object or null"];
+    const items = Array.isArray(c.items) ? c.items : [];
+    if (items.length === 0) errs.push("committees.items: at least one, or committees null");
+    items.forEach((m, i) => {
+      const f = `committees.items[${i}]`;
+      if (!isMap(m)) return errs.push(`${f}: object`);
+      if (!Number.isInteger(m.assembly) || (m.assembly as number) < 1) errs.push(`${f}.assembly`);
+      if (!nonEmpty(m.name)) errs.push(`${f}.name: required`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(m.startsOn))) errs.push(`${f}.startsOn: date`);
+      if (m.endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(m.endsOn))) {
+        errs.push(`${f}.endsOn: date or null`);
+      }
+    });
+    source(c.source, "committees.source", errs);
+  }
+  return errs;
+}
+
+const VOTE_RESULTS = ["찬성", "반대", "기권", "불참"];
+
+const SCHEDULE_KINDS = ["본회의", "위원회", "전원위"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function scheduleItem(v: unknown, f: string, errs: string[]) {
+  if (!isMap(v)) return errs.push(`${f}: object`);
+  if (!nonEmpty(v.id) || !nonEmpty(v.title)) errs.push(`${f}: id and title`);
+  if (!SCHEDULE_KINDS.includes(String(v.kind))) errs.push(`${f}.kind: 본회의/위원회/전원위`);
+  if (!ISO_DAY.test(String(v.date))) errs.push(`${f}.date: YYYY-MM-DD`);
+  if (v.kind === "위원회" && !nonEmpty(v.committee)) errs.push(`${f}.committee: required`);
+  for (const k of ["time", "meeting", "committee", "place"]) {
+    if (v[k] !== null && typeof v[k] !== "string") errs.push(`${f}.${k}: string or null`);
+  }
+}
+
+/** MemberSchedule.fromJson: GET /districts/{id}/schedule. */
+export function validateSchedule(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["schedule: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  if (!ISO_DAY.test(String(json.from)) || !ISO_DAY.test(String(json.to))) {
+    errs.push("from/to: YYYY-MM-DD");
+  }
+  if (!Array.isArray(json.committees) || !json.committees.every(nonEmpty)) {
+    errs.push("committees: list of names");
+  }
+  const items = Array.isArray(json.items) ? json.items : null;
+  if (items === null) return [...errs, "items: list required"];
+  if (items.length > 0 || json.source !== null) source(json.source, "source", errs);
+  items.forEach((v, i) => scheduleItem(v, `items[${i}]`, errs));
+  return errs;
+}
+
+/** WidgetSnapshot.fromJson (and the native widgets): GET /districts/{id}/widget. */
+export function validateWidget(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["widget: object required"];
+  const m = json.member;
+  if (!isMap(m) || !nonEmpty(m.name)) errs.push("member.name: required");
+  else partyInfo(m, "member", errs);
+  const next = Array.isArray(json.next) ? json.next : null;
+  if (next === null || next.length > 3) errs.push("next: list of at most 3");
+  next?.forEach((v, i) => scheduleItem(v, `next[${i}]`, errs));
+  if ((next?.length ?? 0) > 0 || json.scheduleSource !== null) {
+    source(json.scheduleSource, "scheduleSource", errs);
+  }
+  const v = json.lastVote;
+  if (v !== null) {
+    if (!isMap(v)) errs.push("lastVote: object or null");
+    else {
+      if (!nonEmpty(v.billName)) errs.push("lastVote.billName");
+      if (!VOTE_RESULTS.includes(String(v.result))) errs.push("lastVote.result");
+      if (!ISO_DAY.test(String(v.votedOn))) errs.push("lastVote.votedOn");
+      if (!nonEmpty(v.billUrl) || !/^https?:\/\//.test(v.billUrl)) errs.push("lastVote.billUrl");
+      source(json.voteSource, "voteSource", errs);
+    }
+  }
+  if ("party" in json || "partyComparison" in json) errs.push("no party comparison on a widget");
+  return errs;
+}
+
+/**
+ * MemberVotes.fromJson: GET /districts/{id}/votes. `party` on an item and
+ * `partyComparison` are sent only while the comparison is switched on, and then together.
+ */
+export function validateMemberVotes(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["votes: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  const items = Array.isArray(json.items) ? json.items : null;
+  if (items === null) return [...errs, "items: list required"];
+  if (items.length > 0 || json.source !== null) source(json.source, "source", errs);
+  const comparing = json.partyComparison !== undefined;
+  if (comparing) {
+    const c = json.partyComparison;
+    if (!isMap(c) || !nonEmpty(c.method)) errs.push("partyComparison: method required");
+  }
+  items.forEach((v, i) => {
+    const f = `items[${i}]`;
+    if (!isMap(v)) return errs.push(`${f}: object`);
+    if (!nonEmpty(v.billId) || !nonEmpty(v.billName)) errs.push(`${f}: billId and billName`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.votedOn))) errs.push(`${f}.votedOn: date`);
+    if (!VOTE_RESULTS.includes(String(v.result))) errs.push(`${f}.result: 찬성/반대/기권/불참`);
+    if (!nonEmpty(v.billUrl) || !/^https?:\/\//.test(v.billUrl)) errs.push(`${f}.billUrl`);
+    if (!comparing && v.party !== undefined) errs.push(`${f}.party: sent without partyComparison`);
+    if (comparing && v.party !== null) {
+      const p = v.party;
+      if (!isMap(p)) return errs.push(`${f}.party: object or null`);
+      if (p.majority !== null && !["찬성", "반대", "기권"].includes(String(p.majority))) {
+        errs.push(`${f}.party.majority: 찬성/반대/기권 or null`);
+      }
+      if (!Number.isInteger(p.voters) || (p.voters as number) < 1) errs.push(`${f}.party.voters`);
+    }
   });
   return errs;
 }

@@ -4,6 +4,7 @@ import 'package:democracy/src/core/account/auth_controller.dart';
 import 'package:democracy/src/core/account/gotrue_auth_repository.dart';
 import 'package:democracy/src/core/auth/address_state.dart';
 import 'package:democracy/src/core/auth/address_store.dart';
+import 'package:democracy/src/core/home_widget/home_widget_bridge.dart';
 import 'package:democracy/src/core/lifecycle/app_foreground.dart';
 import 'package:democracy/src/core/network/bff_client.dart';
 import 'package:democracy/src/core/network/bff_config.dart';
@@ -25,6 +26,10 @@ import 'package:democracy/src/features/district/application/district_providers.d
 import 'package:democracy/src/features/district/data/remote_district_repository.dart';
 import 'package:democracy/src/features/history/application/history_providers.dart';
 import 'package:democracy/src/features/history/data/remote_history_repository.dart';
+import 'package:democracy/src/features/local_heads/application/local_providers.dart';
+import 'package:democracy/src/features/local_heads/data/remote_local_repository.dart';
+import 'package:democracy/src/features/member/application/member_providers.dart';
+import 'package:democracy/src/features/member/data/remote_member_repository.dart';
 import 'package:democracy/src/features/onboarding/application/onboarding_providers.dart';
 import 'package:democracy/src/features/onboarding/data/remote_address_repositories.dart';
 import 'package:democracy/src/features/pledges/application/pledge_providers.dart';
@@ -111,6 +116,9 @@ List<Override> liveDataOverrides(BffConfig? config) {
       (ref) => authConfig.available(defaultTargetPlatform),
     ),
     districtRepositoryProvider.overrideWithValue(districts),
+    localRepositoryProvider.overrideWithValue(RemoteLocalRepository(client)),
+    memberRepositoryProvider.overrideWithValue(RemoteMemberRepository(client)),
+    homeWidgetEndpointProvider.overrideWithValue(config),
     historyRepositoryProvider.overrideWithValue(
       RemoteHistoryRepository(client),
     ),

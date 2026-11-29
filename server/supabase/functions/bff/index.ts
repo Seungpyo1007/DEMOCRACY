@@ -28,6 +28,8 @@ const handler = createHandler({
   jusoKey: env("JUSO_API_KEY"),
   vworldKey: env("VWORLD_KEY"),
   vworldDomain: Deno.env.get("VWORLD_DOMAIN") || undefined,
+  // `supabase secrets set VOTE_PARTY_COMPARISON=1` once the legal check allows it.
+  votePartyComparison: env("VOTE_PARTY_COMPARISON") === "1",
   // Error class names only: no query strings, coordinates or addresses.
   logError: (message) => console.error(message),
 });

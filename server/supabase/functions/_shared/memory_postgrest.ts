@@ -1,5 +1,5 @@
 // In-memory stand-in for the PostgREST client, for offline ingest tests.
-// Supports the filter forms the ingest code uses: eq., neq., gte., lte.,
+// Supports the filter forms the ingest code uses: eq., neq., gte., lte., lt.,
 // is.null, not.is.null, in.(...), plus `limit`. `select`/`order` are ignored
 // except that `order=<col>.desc` sorts descending.
 
@@ -25,6 +25,7 @@ function matches(row: Row, col: string, filter: string): boolean {
   if (filter.startsWith("neq.")) return s !== filter.slice(4);
   if (filter.startsWith("gte.")) return s !== null && s >= filter.slice(4);
   if (filter.startsWith("lte.")) return s !== null && s <= filter.slice(4);
+  if (filter.startsWith("lt.")) return s !== null && s < filter.slice(3);
   if (filter.startsWith("in.(")) return s !== null && parseIn(filter).includes(s);
   throw new Error(`memory postgrest: unsupported filter ${col}=${filter}`);
 }
