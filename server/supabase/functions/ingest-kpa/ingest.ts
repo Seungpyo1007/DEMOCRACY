@@ -17,9 +17,10 @@ export const SCHEMA_VERSION = 1;
 const ASSEMBLY_LICENSES = new Set(["unconfirmed", "kogl-1", "permitted"]);
 
 /**
- * The files this pass reads. people.json maps a photo's person to a mona_cd and names
- * the local heads; terms.json says who sits in the Assembly and who holds a local office
- * today; offices.json is read for the 시·도 and 시·군·구 offices only.
+ * The files this pass reads. people.json maps a photo's person to a mona_cd, names the
+ * local heads and gives every Assembly member's profile; terms.json says who sits in the
+ * Assembly and who holds a local office today; offices.json is read for the 시·도 and
+ * 시·군·구 offices only.
  */
 export const KPA_FILES = [
   "parties.json",
@@ -30,6 +31,12 @@ export const KPA_FILES = [
   "terms.json",
   "offices.json",
 ] as const;
+
+/**
+ * Files a release may lack. committees.json arrived in v2026.11.29; an older release,
+ * pinned to roll back, leaves member_committees as it was instead of failing.
+ */
+export const KPA_OPTIONAL_FILES = ["committees.json"] as const;
 
 /** KPA's office types for local government heads, and the level each one is stored as. */
 const LOCAL_LEVELS: Record<string, "metro" | "local"> = {
@@ -161,6 +168,31 @@ function firstUrl(v: unknown, field: string): string {
   return url;
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function day(v: unknown, field: string): string {
+  if (typeof v !== "string" || !DAY.test(v)) throw new Error(`${field} must be YYYY-MM-DD`);
+  return v;
+}
+
+function optionalText(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v.trim() : null;
+}
+
+/** SNS and homepage links, kept only as http(s) URLs. Anything else refuses the release. */
+function links(v: unknown, field: string): Record<string, string> {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== "object" || Array.isArray(v)) throw new Error(`${field}: links is not a map`);
+  const out: Record<string, string> = {};
+  for (const [kind, url] of Object.entries(v as J)) {
+    if (typeof url !== "string" || !/^https?:\/\/[^\s/]+/.test(url)) {
+      throw new Error(`${field}: ${kind} link is not an http(s) URL`);
+    }
+    out[kind] = url;
+  }
+  return out;
+}
+
 export interface Dump {
   parties: J[];
   rulingPeriods: J[];
@@ -169,6 +201,8 @@ export interface Dump {
   people: J[];
   terms: J[];
   offices: J[];
+  /** Absent in releases before committees.json existed. */
+  committees?: J[] | null;
 }
 
 /** Turns the dump into kpa_apply's arguments. Throws on anything kpa_apply cannot take. */
@@ -293,6 +327,62 @@ export function toApplyArgs(dump: Dump, today: string) {
     license_note: typeof p.decision === "string" ? p.decision : null,
   }));
 
+  // Everyone KPA links to an Assembly member code, sitting or not: the member page shows
+  // earlier terms too. Both tables are KPA's and replaced whole.
+  const memberProfiles = dump.people.filter((p) => monaCd.get(String(p.id))).map((p) => {
+    const field = `people ${p.id}`;
+    const name = optionalText(p.name);
+    if (!name) throw new Error(`${field}: no name`);
+    const gender = p.gender ?? null;
+    if (gender !== null && gender !== "male" && gender !== "female") {
+      throw new Error(`${field}: gender ${gender} is not male or female`);
+    }
+    return {
+      mona_cd: monaCd.get(String(p.id))!,
+      kpa_person_id: String(p.id),
+      name,
+      name_hanja: optionalText(p.name_hanja),
+      name_en: optionalText(p.name_en),
+      gender,
+      links: links(p.links, field),
+      source_url: firstUrl(p.source_urls, field),
+      checked_at: day(p.checked_at, `${field} checked_at`),
+    };
+  });
+
+  const memberCommittees = dump.committees == null ? null : dump.committees.flatMap((c) => {
+    const field = `committees ${c.person_id}`;
+    const mona = monaCd.get(String(c.person_id));
+    if (!mona) throw new Error(`${field}: no Assembly member code`);
+    const sourceUrl = firstUrl(c.source_urls, field);
+    const checkedAt = day(c.checked_at, `${field} checked_at`);
+    const list = (Array.isArray(c.memberships) ? c.memberships : []) as J[];
+    return list.map((m) => {
+      const assembly = m.assembly;
+      if (typeof assembly !== "number" || !Number.isInteger(assembly) || assembly < 1) {
+        throw new Error(`${field}: assembly ${assembly} is not a term number`);
+      }
+      const committee = optionalText(m.committee);
+      if (!committee) throw new Error(`${field}: a membership without a committee`);
+      const startsOn = day(m.from, `${field} ${committee} from`);
+      const endsOn = m.to === null || m.to === undefined
+        ? null
+        : day(m.to, `${field} ${committee} to`);
+      if (endsOn !== null && endsOn < startsOn) {
+        throw new Error(`${field} ${committee}: ends before it starts`);
+      }
+      return {
+        mona_cd: mona,
+        assembly,
+        committee,
+        starts_on: startsOn,
+        ends_on: endsOn,
+        source_url: sourceUrl,
+        checked_at: checkedAt,
+      };
+    });
+  });
+
   const localOffices = dump.offices.filter((o) => String(o.type) in LOCAL_LEVELS).map((o) => {
     const level = LOCAL_LEVELS[String(o.type)];
     const code = String(o.id ?? "");
@@ -358,6 +448,8 @@ export function toApplyArgs(dump: Dump, today: string) {
     otherOfficeBoards,
     localOffices,
     localHeads,
+    memberProfiles,
+    memberCommittees,
   };
 }
 
@@ -399,6 +491,10 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
   const manifest = checkManifest(parse(await asset("manifest.json"), "manifest.json"), tag);
   const files: Record<string, J[]> = {};
   for (const name of KPA_FILES) files[name] = await verifyFile(manifest, name, await asset(name));
+  // An optional file is read when the manifest lists it, and then checked like the rest.
+  for (const name of KPA_OPTIONAL_FILES) {
+    if (manifest.files[name]) files[name] = await verifyFile(manifest, name, await asset(name));
+  }
 
   const today = kstToday(deps.now?.() ?? new Date());
   const args = toApplyArgs({
@@ -409,6 +505,7 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
     people: files["people.json"],
     terms: files["terms.json"],
     offices: files["offices.json"],
+    committees: files["committees.json"] ?? null,
   }, today);
 
   const applied = await deps.db.rpc<J>("kpa_apply", {
@@ -421,6 +518,8 @@ export async function runKpaIngest(mode: string, deps: KpaIngestDeps, url: URL) 
     p_photos: args.photos,
     p_local_offices: args.localOffices,
     p_local_heads: args.localHeads,
+    p_member_profiles: args.memberProfiles,
+    p_member_committees: args.memberCommittees,
   });
   return {
     tag,
