@@ -1,0 +1,30 @@
+{
+  "_note": "Sample payload for local development. Not a live feed and not a real person.",
+  "office": {
+    "id": "11",
+    "level": "metro",
+    "name": "서울특별시",
+    "displayName": "서울특별시장",
+    "sido": "서울특별시"
+  },
+  "head": {
+    "name": "가상시장",
+    "party": "나다당",
+    "partyInfo": {
+      "name": "나다당",
+      "color": "#F2C230",
+      "side": "ruling"
+    },
+    "startsOn": "2026-07-01",
+    "how": "elected",
+    "electionId": "20260603",
+    "source": {
+      "sourceUrl": "https://www.data.go.kr/data/15000864/fixture-local-head",
+      "fetchedAt": "2026-10-31T15:00:00.000Z"
+    }
+  },
+  "source": {
+    "sourceUrl": "https://www.code.go.kr/stdcode/fixture-local-office",
+    "fetchedAt": "2026-10-31T15:00:00.000Z"
+  }
+}

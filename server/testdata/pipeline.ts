@@ -251,5 +251,48 @@ export function toTables(db: MemoryPostgrest): MemoryTables {
   t.areas = r("district_areas");
   t.bridge = r("bjdong_hdong");
   t.portraits = r("portraits");
+  t.localOffices = LOCAL_OFFICES;
+  t.localHeads = LOCAL_HEADS;
   return t;
 }
+
+const CODE_SRC = "https://www.code.go.kr/stdcode/regCodeL.do";
+const office = (level: "metro" | "local", code: string, sido: string, name: string) => ({
+  id: `${level === "metro" ? "metro-head" : "local-head"}/${code}`,
+  level,
+  code,
+  sido,
+  name,
+  source_url: CODE_SRC,
+  checked_at: "2026-11-01",
+});
+
+/** 시·도 and 시·군·구 offices as kpa_apply writes them (KoreaPoliticsAPI v2026.11.04). */
+export const LOCAL_OFFICES = [
+  office("metro", "11", "서울특별시", "서울특별시"),
+  office("local", "11440", "서울특별시", "마포구"),
+  // 종로구 has no holder here: the vacant case.
+  office("local", "11110", "서울특별시", "종로구"),
+  office("metro", "12", "전남광주통합특별시", "전남광주통합특별시"),
+  office("metro", "36", "세종특별자치시", "세종특별자치시"),
+  office("metro", "41", "경기도", "경기도"),
+  office("local", "41110", "경기도", "수원시"),
+];
+
+const WINNERS = "https://www.data.go.kr/data/15000864/openapi.do";
+const head = (officeId: string, name: string, party: string) => ({
+  office_id: officeId,
+  name,
+  party,
+  starts_on: "2026-07-01",
+  how: "elected",
+  election_id: "20260603",
+  source_url: WINNERS,
+  checked_at: "2026-11-01",
+});
+
+export const LOCAL_HEADS = [
+  head("metro-head/11", "오세훈", "국민의힘"),
+  head("local-head/11440", "유동균", "더불어민주당"),
+  head("local-head/41110", "이재준", "더불어민주당"),
+];
