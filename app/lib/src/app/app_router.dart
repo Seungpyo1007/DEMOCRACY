@@ -14,6 +14,7 @@ import 'package:democracy/src/features/ai_match/presentation/ai_tab_page.dart';
 import 'package:democracy/src/features/ai_match/presentation/algorithm_log_screen.dart';
 import 'package:democracy/src/features/district/presentation/district_home_screen.dart';
 import 'package:democracy/src/features/history/presentation/history_screen.dart';
+import 'package:democracy/src/features/member/presentation/member_detail_screen.dart';
 import 'package:democracy/src/features/onboarding/presentation/address_search_screen.dart';
 import 'package:democracy/src/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:democracy/src/features/pledges/presentation/pledge_detail_screen.dart';
@@ -280,6 +281,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       context: context,
                       key: state.pageKey,
                       child: const HistoryScreen(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: AppRoutes.memberSegment,
+                    pageBuilder: (context, state) => PlatformAdaptiveRoute.page(
+                      context: context,
+                      key: state.pageKey,
+                      child: const MemberDetailScreen(),
                     ),
                   ),
                   GoRoute(

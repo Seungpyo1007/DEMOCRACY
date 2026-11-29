@@ -75,6 +75,14 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.democracy.kr</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>democracy</string>
+			</array>
+		</dict>
+		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>kakao$(KAKAO_NATIVE_KEY)</string>

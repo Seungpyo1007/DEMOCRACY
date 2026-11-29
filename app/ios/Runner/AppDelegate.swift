@@ -17,5 +17,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OnDeviceAiPlugin") {
       OnDeviceAiPlugin.register(with: registrar)
     }
+    // The home-screen widget's settings, shared through the App Group.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeWidgetPlugin") {
+      HomeWidgetPlugin.register(with: registrar)
+    }
   }
 }

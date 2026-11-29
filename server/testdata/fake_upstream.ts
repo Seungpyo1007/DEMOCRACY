@@ -47,6 +47,12 @@ export function fakeUpstream(overrides: Record<string, () => Response> = {}): Fa
               ? sample("assembly_bills_21.json")
               : sample("assembly_bills.json"),
           ));
+        case "ALLSCHEDULE":
+          return Promise.resolve(json(
+            p.get("SCH_DT") === "2026-09"
+              ? sample("assembly_schedule.json")
+              : sample("assembly_info200.json"),
+          ));
         case "nojepdqqaweusdfbi":
           return Promise.resolve(json(
             p.get("BILL_ID") === "PRC_FAKE0001"

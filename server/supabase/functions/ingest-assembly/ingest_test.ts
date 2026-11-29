@@ -6,6 +6,7 @@ import {
   ingestBills,
   ingestBillsBackfill,
   ingestMembers,
+  ingestSchedule,
   ingestVotes,
   runAssemblyIngest,
 } from "./ingest.ts";
@@ -217,4 +218,53 @@ Deno.test("ingest handler: secret required, mode validated", async () => {
     )).status,
     401,
   );
+});
+
+Deno.test("schedule: plenary and committee rows of each month, replaced whole", async () => {
+  const { db, up, deps } = await setup();
+  const first = await ingestSchedule(deps);
+  // NOW is 2026-09-24 KST: August, September and October. Only September has rows in the
+  // sample; 기자회견, 국회행사, a nameless committee and an October row are dropped.
+  assertEquals(first, { schedule: { "2026-08": 0, "2026-09": 5, "2026-10": 0 } });
+  const rows = db.rows("assembly_schedule");
+  assert(rows.every((r) => r.month === "2026-09" && String(r.id).length === 64));
+  assert(rows.some((r) => r.kind === "본회의" && r.committee === null));
+
+  // A meeting the feed no longer lists is deleted on the next run; others stay.
+  const moved = rows.find((r) => r.kind === "위원회" && r.held_on === "2026-09-10")!;
+  const later = () => new Date(NOW.getTime() + 3600_000);
+  const sample = JSON.parse(
+    await Deno.readTextFile(new URL("../../../testdata/assembly_schedule.json", import.meta.url)),
+  );
+  sample.ALLSCHEDULE[1].row = sample.ALLSCHEDULE[1].row.filter((r: { SCH_DT: string }) =>
+    r.SCH_DT !== "2026-09-10"
+  );
+  const again = await ingestSchedule({
+    ...deps,
+    now: later,
+    fetch: (input, init) =>
+      String(input).includes("SCH_DT=2026-09")
+        ? Promise.resolve(new Response(JSON.stringify(sample)))
+        : up.fetch(input, init),
+  });
+  assertEquals(again.schedule["2026-09"], 4);
+  assertEquals(db.rows("assembly_schedule").length, 4);
+  assert(!db.rows("assembly_schedule").some((r) => r.id === moved.id));
+});
+
+Deno.test("schedule: a month that comes back empty is left alone", async () => {
+  const { db, up, deps } = await setup();
+  await ingestSchedule(deps);
+  const empty = await Deno.readTextFile(
+    new URL("../../../testdata/assembly_info200.json", import.meta.url),
+  );
+  await ingestSchedule({
+    ...deps,
+    now: () => new Date(NOW.getTime() + 3600_000),
+    fetch: (input, init) =>
+      String(input).includes("ALLSCHEDULE")
+        ? Promise.resolve(new Response(empty))
+        : up.fetch(input, init),
+  });
+  assertEquals(db.rows("assembly_schedule").length, 5);
 });

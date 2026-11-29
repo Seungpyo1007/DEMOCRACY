@@ -33,7 +33,25 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- democracy:///member, from the home-screen widget. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="democracy" />
+            </intent-filter>
         </activity>
+        <!-- The home-screen widget: next meetings and the latest vote. -->
+        <receiver
+            android:name=".widget.DemocracyWidgetReceiver"
+            android:exported="true"
+            android:label="우리 의원 국회 일정">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/democracy_widget_info" />
+        </receiver>
         <!-- Kakao sign-in returns here when KakaoTalk is not installed. -->
         <activity
             android:name="com.kakao.sdk.flutter.auth.AuthCodeHandlerActivity"

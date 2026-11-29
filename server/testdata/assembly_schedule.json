@@ -1,0 +1,129 @@
+{
+  "ALLSCHEDULE": [
+    {
+      "head": [
+        {
+          "list_total_count": 9
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "SCH_KIND": "본회의",
+          "SCH_CN": "제430-3차(의사일정)",
+          "SCH_DT": "2026-09-25",
+          "SCH_TM": "14:00",
+          "CONF_DIV": "본회의",
+          "CMIT_NM": null,
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": null,
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "위원회",
+          "SCH_CN": "제430회국회(정기회) 제2차 전체회의",
+          "SCH_DT": "2026-09-29",
+          "SCH_TM": "10:00",
+          "CONF_DIV": "전체회의",
+          "CMIT_NM": "행정안전위원회",
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": "제2차",
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "위원회",
+          "SCH_CN": "제430회국회(정기회) 제1차 법안심사제1소위원회",
+          "SCH_DT": "2026-09-30",
+          "SCH_TM": "14:00",
+          "CONF_DIV": "법안심사제1소위원회",
+          "CMIT_NM": "행정안전위원회",
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": "제1차",
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "위원회",
+          "SCH_CN": "제430회국회(정기회) 제3차 전체회의",
+          "SCH_DT": "2026-09-29",
+          "SCH_TM": "10:00",
+          "CONF_DIV": "전체회의",
+          "CMIT_NM": "국토교통위원회",
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": "제3차",
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "위원회",
+          "SCH_CN": "제430회국회(정기회) 제1차 전체회의",
+          "SCH_DT": "2026-09-10",
+          "SCH_TM": "10:00",
+          "CONF_DIV": "전체회의",
+          "CMIT_NM": "행정안전위원회",
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": "제1차",
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "위원회",
+          "SCH_CN": "이름 없는 위원회 회의",
+          "SCH_DT": "2026-09-26",
+          "SCH_TM": "10:00",
+          "CONF_DIV": "전체회의",
+          "CMIT_NM": null,
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": null,
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        },
+        {
+          "SCH_KIND": "기자회견",
+          "SCH_CN": "가상 의원 기자회견",
+          "SCH_DT": "2026-09-25",
+          "SCH_TM": "11:00",
+          "CONF_DIV": null,
+          "CMIT_NM": null,
+          "CONF_SESS": null,
+          "CONF_DGR": null,
+          "EV_INST_NM": "가상 의원",
+          "EV_PLC": "소통관"
+        },
+        {
+          "SCH_KIND": "국회행사",
+          "SCH_CN": "가상 토론회",
+          "SCH_DT": "2026-09-28",
+          "SCH_TM": "14:00",
+          "CONF_DIV": null,
+          "CMIT_NM": null,
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": null,
+          "EV_INST_NM": "가상 의원실",
+          "EV_PLC": "의원회관"
+        },
+        {
+          "SCH_KIND": "본회의",
+          "SCH_CN": "제431-1차(의사일정)",
+          "SCH_DT": "2026-10-02",
+          "SCH_TM": "14:00",
+          "CONF_DIV": "본회의",
+          "CMIT_NM": null,
+          "CONF_SESS": "제430회국회(정기회)",
+          "CONF_DGR": null,
+          "EV_INST_NM": null,
+          "EV_PLC": null
+        }
+      ]
+    }
+  ]
+}
