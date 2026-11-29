@@ -24,3 +24,12 @@ final memberVotesProvider = FutureProvider<MemberVotes>((ref) async {
   }
   return ref.watch(memberRepositoryProvider).loadVotes(district.id);
 });
+
+/// Plenary sittings and the member's committees' meetings, from today.
+final memberScheduleProvider = FutureProvider<MemberSchedule>((ref) async {
+  final district = ref.watch(districtProvider);
+  if (district == null) {
+    throw StateError('No district has been selected yet.');
+  }
+  return ref.watch(memberRepositoryProvider).loadSchedule(district.id);
+});

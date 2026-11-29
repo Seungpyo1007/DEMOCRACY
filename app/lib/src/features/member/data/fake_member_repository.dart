@@ -16,4 +16,15 @@ class FakeMemberRepository implements MemberRepository {
   Future<MemberVotes> loadVotes(String districtId) async {
     return MemberVotes.fromJson(await loader.load('member_votes_$districtId'));
   }
+
+  @override
+  Future<MemberSchedule> loadSchedule(String districtId) async {
+    return MemberSchedule.fromJson(
+      await loader.load('member_schedule_$districtId'),
+    );
+  }
+
+  @override
+  Future<Map<String, Object?>> loadWidget(String districtId) =>
+      loader.load('widget_$districtId');
 }

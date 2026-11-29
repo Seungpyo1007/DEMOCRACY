@@ -37,6 +37,14 @@ Map<String, Object?> _votesFixture() =>
         )
         as Map<String, Object?>;
 
+Map<String, Object?> _scheduleFixture() =>
+    jsonDecode(
+          File(
+            'assets/fixtures/member_schedule_fixture-seoul-mapo-b.json',
+          ).readAsStringSync(),
+        )
+        as Map<String, Object?>;
+
 /// The votes fixture as the server sends it with its comparison switch on.
 Map<String, Object?> _comparedVotes() {
   final json = _votesFixture();
@@ -56,11 +64,23 @@ Map<String, Object?> _comparedVotes() {
 }
 
 class _Repo implements MemberRepository {
-  _Repo(this.json, {Map<String, Object?>? votes})
-    : votes = votes ?? _votesFixture();
+  _Repo(
+    this.json, {
+    Map<String, Object?>? votes,
+    Map<String, Object?>? schedule,
+  }) : votes = votes ?? _votesFixture(),
+       schedule = schedule ?? _scheduleFixture();
 
   final Map<String, Object?> json;
   final Map<String, Object?> votes;
+  final Map<String, Object?> schedule;
+
+  @override
+  Future<MemberSchedule> loadSchedule(String districtId) async =>
+      MemberSchedule.fromJson(schedule);
+
+  @override
+  Future<Map<String, Object?>> loadWidget(String districtId) async => {};
 
   @override
   Future<MemberDetail> loadForDistrict(String districtId) async =>
@@ -160,8 +180,8 @@ void main() {
     expect(find.text('행정안전위원회'), findsOneWidget);
     expect(find.text('2024.6.10 – 현재'), findsOneWidget);
     expect(find.text('2020.6.15 – 2022.5.29'), findsOneWidget);
-    // Names, committees and votes.
-    expect(find.byType(SourceBadge), findsNWidgets(3));
+    // Names, committees, schedule and votes.
+    expect(find.byType(SourceBadge), findsNWidgets(4));
 
     await tester.tap(find.text('블로그'));
     await tester.pump();
@@ -179,8 +199,8 @@ void main() {
     expect(find.byKey(MemberDetailKeys.noProfile), findsOneWidget);
     expect(find.byKey(MemberDetailKeys.noCommittees), findsOneWidget);
     expect(find.text('공식 채널', findRichText: true), findsNothing);
-    // Only the votes, which do not come from KPA.
-    expect(find.byType(SourceBadge), findsOneWidget);
+    // Only the schedule and the votes, which do not come from KPA.
+    expect(find.byType(SourceBadge), findsNWidgets(2));
   });
 
   group('MemberVotes.fromJson', () {
@@ -235,5 +255,66 @@ void main() {
     expect(find.text('최근 5건 중 같은 정당 다수와 다른 표결 2건'), findsOneWidget);
     expect(find.text('계산 방법: 같은 정당 다수'), findsOneWidget);
     expect(find.textContaining('없음(동수)'), findsOneWidget);
+  });
+
+  group('MemberSchedule.fromJson', () {
+    test('reads the bundled schedule, grouped by day', () {
+      final schedule = MemberSchedule.fromJson(_scheduleFixture());
+
+      expect(schedule.committees, ['행정안전위원회']);
+      expect(schedule.meetings.map((m) => m.label), [
+        '본회의',
+        '행정안전위원회 전체회의',
+        '행정안전위원회 법안심사제1소위원회',
+        '본회의',
+      ]);
+      expect(schedule.byDay.map((d) => d.$2.length), [1, 1, 1, 1]);
+      expect(schedule.meetings[2].time, '14:00~17:00');
+      expect(schedule.meetings.first.day, DateTime.utc(2026, 7, 31));
+    });
+
+    test('refuses a committee meeting with no committee', () {
+      final json = _scheduleFixture();
+      final items = json['items']! as List;
+      json['items'] = [
+        {...items[1] as Map<String, Object?>, 'committee': null},
+      ];
+
+      expect(() => MemberSchedule.fromJson(json), throwsFormatException);
+    });
+
+    test('an empty window has no source', () {
+      final schedule = MemberSchedule.fromJson({
+        ..._scheduleFixture(),
+        'items': <Object?>[],
+        'source': null,
+      });
+
+      expect(schedule.meetings, isEmpty);
+      expect(schedule.source, isNull);
+    });
+  });
+
+  testWidgets('the schedule is listed by day, naming the committees', (
+    tester,
+  ) async {
+    await _pump(tester, _Repo(_fixture()));
+
+    expect(find.text('7월 31일 (금)'), findsOneWidget);
+    expect(find.text('행정안전위원회 법안심사제1소위원회'), findsOneWidget);
+    expect(find.text('14:00~17:00'), findsOneWidget);
+    expect(find.textContaining('소속 위원회(행정안전위원회)'), findsOneWidget);
+  });
+
+  testWidgets('an empty schedule says so', (tester) async {
+    await _pump(
+      tester,
+      _Repo(
+        _fixture(),
+        schedule: {..._scheduleFixture(), 'items': <Object?>[], 'source': null},
+      ),
+    );
+
+    expect(find.byKey(MemberDetailKeys.noMeetings), findsOneWidget);
   });
 }

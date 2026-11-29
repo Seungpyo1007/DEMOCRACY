@@ -1,6 +1,8 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/features/member/domain/member_schedule.dart';
 import 'package:democracy/src/features/member/domain/member_votes.dart';
 
+export 'package:democracy/src/features/member/domain/member_schedule.dart';
 export 'package:democracy/src/features/member/domain/member_votes.dart';
 
 /// One SNS or homepage link, labelled by the server.
@@ -191,4 +193,10 @@ abstract interface class MemberRepository {
   Future<MemberDetail> loadForDistrict(String districtId);
 
   Future<MemberVotes> loadVotes(String districtId);
+
+  Future<MemberSchedule> loadSchedule(String districtId);
+
+  /// What the home-screen widgets show, as the server sent it. The widgets
+  /// read the same shape themselves, so it is handed over undecoded.
+  Future<Map<String, Object?>> loadWidget(String districtId);
 }

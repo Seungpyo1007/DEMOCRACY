@@ -16,6 +16,7 @@ abstract final class MemberDetailKeys {
   static const noCommittees = Key('member-detail-no-committees');
   static const noVotes = Key('member-detail-no-votes');
   static const partyComparison = Key('member-detail-party-comparison');
+  static const noMeetings = Key('member-detail-no-meetings');
 }
 
 /// The sitting member's page: names, committee seats and links, as the
@@ -54,8 +55,23 @@ class MemberDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
-          // Its own request, so a slow or failed vote list leaves the rest of
-          // the page standing.
+          // The schedule and the votes are their own requests, so a slow or
+          // failed one leaves the rest of the page standing.
+          if (detail.hasValue)
+            SliverPadding(
+              padding: kPagePadding,
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.x8),
+                  child: AsyncSection<MemberSchedule>(
+                    value: ref.watch(memberScheduleProvider),
+                    onRetry: () => ref.invalidate(memberScheduleProvider),
+                    builder: (context, schedule) =>
+                        _ScheduleSection(schedule: schedule, onOpen: onOpen),
+                  ),
+                ),
+              ),
+            ),
           if (detail.hasValue)
             SliverPadding(
               padding: kPagePadding,
@@ -80,7 +96,7 @@ class MemberDetailScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: AppSpacing.x8),
-                    const SectionHeader(number: '04', label: '공식 채널'),
+                    const SectionHeader(number: '05', label: '공식 채널'),
                     for (final link in links)
                       _LinkRow(link: link, onOpen: onOpen),
                   ],
@@ -150,7 +166,122 @@ class _MemberBody extends StatelessWidget {
 
 String _date(DateTime d) => '${d.year}.${d.month}.${d.day}';
 
-/// Section 03: the member's plenary votes, each opening the bill.
+/// Section 03: plenary sittings and the meetings of the member's committees,
+/// grouped by day.
+///
+/// A committee's meetings include subcommittees the member may not sit on, so
+/// the section names the committees it was picked by and calls them the
+/// committees' meetings, not the member's.
+class _ScheduleSection extends StatelessWidget {
+  const _ScheduleSection({required this.schedule, this.onOpen});
+
+  final MemberSchedule schedule;
+  final UrlOpener? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = schedule.source;
+    final muted = AppTextStyles.disclaimer.copyWith(
+      color: AppColors.neutral600,
+    );
+    final committees = schedule.committees;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(number: '03', label: '국회 일정'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+          child: Text(
+            committees.isEmpty
+                ? '본회의 일정. 지금 소속 위원회 기록은 없음.'
+                : '본회의와 소속 위원회(${committees.join(', ')}) 일정. '
+                      '소위원회는 의원이 위원이 아닐 수도 있음.',
+            style: muted,
+          ),
+        ),
+        if (schedule.meetings.isEmpty)
+          const _Missing(
+            key: MemberDetailKeys.noMeetings,
+            message: '앞으로 잡힌 일정이 없습니다.',
+          )
+        else
+          for (final (day, meetings) in schedule.byDay) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.x3),
+              child: Text(
+                _dayLabel(day),
+                style: AppTextStyles.cardBody.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            for (final m in meetings) _MeetingRow(meeting: m),
+          ],
+        if (source != null) ...[
+          const SizedBox(height: AppSpacing.x2),
+          SourceBadge(source: source, onOpen: onOpen),
+        ],
+      ],
+    );
+  }
+}
+
+const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+String _dayLabel(DateTime d) =>
+    '${d.month}월 ${d.day}일 (${_weekdays[d.weekday - 1]})';
+
+class _MeetingRow extends StatelessWidget {
+  const _MeetingRow({required this.meeting});
+
+  final Meeting meeting;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = meeting.time;
+    return RuledRow(
+      minHeight: 48,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              time ?? '시간 미정',
+              style: AppTextStyles.cardBody.copyWith(
+                color: AppColors.neutral600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  meeting.label,
+                  style: AppTextStyles.cardBody.copyWith(color: AppColors.ink),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  meeting.title,
+                  style: AppTextStyles.disclaimer.copyWith(
+                    color: AppColors.neutral600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Section 04: the member's plenary votes, each opening the bill.
 ///
 /// The result is a word, never a colour. The party comparison is drawn only
 /// when the server sends it, which it does once its switch is on, and then
@@ -170,7 +301,7 @@ class _VotesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(number: '03', label: '본회의 표결'),
+        const SectionHeader(number: '04', label: '본회의 표결'),
         if (votes.votes.isEmpty)
           const _Missing(
             key: MemberDetailKeys.noVotes,

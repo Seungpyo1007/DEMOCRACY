@@ -4,6 +4,7 @@ import 'package:democracy/src/core/account/auth_controller.dart';
 import 'package:democracy/src/core/account/gotrue_auth_repository.dart';
 import 'package:democracy/src/core/auth/address_state.dart';
 import 'package:democracy/src/core/auth/address_store.dart';
+import 'package:democracy/src/core/home_widget/home_widget_bridge.dart';
 import 'package:democracy/src/core/lifecycle/app_foreground.dart';
 import 'package:democracy/src/core/network/bff_client.dart';
 import 'package:democracy/src/core/network/bff_config.dart';
@@ -117,6 +118,7 @@ List<Override> liveDataOverrides(BffConfig? config) {
     districtRepositoryProvider.overrideWithValue(districts),
     localRepositoryProvider.overrideWithValue(RemoteLocalRepository(client)),
     memberRepositoryProvider.overrideWithValue(RemoteMemberRepository(client)),
+    homeWidgetEndpointProvider.overrideWithValue(config),
     historyRepositoryProvider.overrideWithValue(
       RemoteHistoryRepository(client),
     ),
