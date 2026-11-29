@@ -1,6 +1,7 @@
 // BFF router. Paths (after /functions/v1/bff):
 //   GET /districts/{id}/profile | /history | /pledges | /results | /direction
 //   GET /districts/{id}/bills?months=N (the incumbent's recent 대표발의 bills, for on-device AI)
+//   GET /districts/{id}/member (the incumbent's names, links and committee seats)
 //   GET /address/search?q=
 //   GET /location/district?lat=&lng=
 //   /me/... (account routes, signed-in only; see account.ts)
@@ -29,6 +30,7 @@ import { buildMemberBills, parseMonths } from "./bills.ts";
 import { handleModeration } from "./moderation.ts";
 import { buildDirection } from "./direction.ts";
 import { buildDistrictLocal, buildLocalProfile, localFor } from "./local.ts";
+import { buildMember } from "./member.ts";
 import { districtForPlace, suggestionsFor } from "./mapping.ts";
 import { buildResults } from "./results.ts";
 import { handleResidency, type ResidencyContext } from "./residency.ts";
@@ -109,7 +111,7 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
       if (req.method !== "GET") throw new ApiError("bad_request", "Only GET is supported.");
 
       const district =
-        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local)$/
+        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local|member)$/
           .exec(path);
       if (district) {
         const [, id, what] = district;
@@ -119,6 +121,9 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         }
         if (what === "history") {
           return respond(await buildHistory(deps.store, id, now()), PROFILE_CACHE);
+        }
+        if (what === "member") {
+          return respond(await buildMember(deps.store, id), PROFILE_CACHE);
         }
         if (what === "local") {
           return respond(await buildDistrictLocal(deps.store, id), PROFILE_CACHE);

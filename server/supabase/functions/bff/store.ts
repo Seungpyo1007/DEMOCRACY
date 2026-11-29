@@ -244,6 +244,28 @@ export interface LocalOfficeRec {
   head: LocalHeadRec | null;
 }
 
+/** member_profiles: what KPA gathered about a member code. */
+export interface MemberProfileRec {
+  mona_cd: string;
+  name: string;
+  name_hanja: string | null;
+  name_en: string | null;
+  links: Record<string, string>;
+  source_url: string;
+  checked_at: string;
+}
+
+/** member_committees: one committee seat. ends_on is null while it is held. */
+export interface MemberCommitteeRec {
+  mona_cd: string;
+  assembly: number;
+  committee: string;
+  starts_on: string;
+  ends_on: string | null;
+  source_url: string;
+  checked_at: string;
+}
+
 export interface BridgeRec {
   bjd_code: string;
   hdong_code: string;
@@ -285,6 +307,9 @@ export interface ReadStore {
   areasOfDistrict(sgId: string, sggCode: string): Promise<AreaRec[]>;
   /** The 시·도 and 시·군·구 offices with these region codes, each with its holder. */
   localOffices(codes: string[]): Promise<LocalOfficeRec[]>;
+  memberProfile(monaCd: string): Promise<MemberProfileRec | null>;
+  /** Every committee seat of a member, latest start first. */
+  memberCommittees(monaCd: string): Promise<MemberCommitteeRec[]>;
   /** Every party on record and every ruling period; both are small curated tables. */
   partyBook(): Promise<{ parties: PartyRec[]; periods: RulingPeriodRec[] }>;
 }
@@ -313,6 +338,8 @@ export interface MemoryTables {
   rulingPeriods: RulingPeriodRec[];
   localOffices: Omit<LocalOfficeRec, "head">[];
   localHeads: LocalHeadRec[];
+  memberProfiles: MemberProfileRec[];
+  memberCommittees: MemberCommitteeRec[];
 }
 
 export function emptyTables(): MemoryTables {
@@ -338,6 +365,8 @@ export function emptyTables(): MemoryTables {
     rulingPeriods: [],
     localOffices: [],
     localHeads: [],
+    memberProfiles: [],
+    memberCommittees: [],
   };
 }
 
@@ -533,6 +562,17 @@ export class MemoryStore implements ReadStore {
         ...o,
         head: this.t.localHeads.find((h) => h.office_id === o.id) ?? null,
       })),
+    );
+  }
+  memberProfile(monaCd: string) {
+    return Promise.resolve(this.t.memberProfiles.find((p) => p.mona_cd === monaCd) ?? null);
+  }
+  memberCommittees(monaCd: string) {
+    return Promise.resolve(
+      this.t.memberCommittees.filter((c) => c.mona_cd === monaCd)
+        .sort((a, b) =>
+          b.starts_on.localeCompare(a.starts_on) || a.committee.localeCompare(b.committee)
+        ),
     );
   }
   partyBook() {
@@ -777,6 +817,20 @@ export class PostgrestStore implements ReadStore {
       ...o,
       head: Array.isArray(local_heads) ? local_heads[0] ?? null : local_heads,
     }));
+  }
+  async memberProfile(monaCd: string) {
+    const rows = await this.db.select<MemberProfileRec>("member_profiles", {
+      select: "mona_cd,name,name_hanja,name_en,links,source_url,checked_at",
+      mona_cd: `eq.${monaCd}`,
+    });
+    return rows[0] ?? null;
+  }
+  memberCommittees(monaCd: string) {
+    return this.db.select<MemberCommitteeRec>("member_committees", {
+      select: "mona_cd,assembly,committee,starts_on,ends_on,source_url,checked_at",
+      mona_cd: `eq.${monaCd}`,
+      order: "starts_on.desc,committee.asc",
+    });
   }
   async partyBook() {
     const [parties, periods] = await Promise.all([

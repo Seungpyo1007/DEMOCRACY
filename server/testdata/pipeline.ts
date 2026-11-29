@@ -253,6 +253,8 @@ export function toTables(db: MemoryPostgrest): MemoryTables {
   t.portraits = r("portraits");
   t.localOffices = LOCAL_OFFICES;
   t.localHeads = LOCAL_HEADS;
+  t.memberProfiles = MEMBER_PROFILES;
+  t.memberCommittees = MEMBER_COMMITTEES;
   return t;
 }
 
@@ -295,4 +297,45 @@ export const LOCAL_HEADS = [
   head("metro-head/11", "오세훈", "국민의힘"),
   head("local-head/11440", "유동균", "더불어민주당"),
   head("local-head/41110", "이재준", "더불어민주당"),
+];
+
+const ASSEMBLY_DATA =
+  "https://open.assembly.go.kr/portal/data/service/selectServicePage.do/OOWY4R001216HX11439";
+
+/**
+ * Member profiles as kpa_apply writes them. FAKE0001 (마포구을) has one; FAKE0003
+ * (마포구갑) has none, the case of a member KPA has not reached yet.
+ */
+export const MEMBER_PROFILES = [{
+  mona_cd: "FAKE0001",
+  name: "가상 의원",
+  name_hanja: "假想 議員",
+  name_en: "GASANG UIWON",
+  links: {
+    twitter: "https://twitter.com/fake0001",
+    blog: "https://blog.example.kr/fake0001",
+  },
+  source_url: ASSEMBLY_DATA,
+  checked_at: "2026-10-22",
+}];
+
+export const MEMBER_COMMITTEES = [
+  {
+    mona_cd: "FAKE0001",
+    assembly: 21,
+    committee: "국토교통위원회",
+    starts_on: "2020-06-15",
+    ends_on: "2022-05-29",
+    source_url: ASSEMBLY_DATA,
+    checked_at: "2026-11-28",
+  },
+  {
+    mona_cd: "FAKE0001",
+    assembly: 22,
+    committee: "행정안전위원회",
+    starts_on: "2024-06-10",
+    ends_on: null,
+    source_url: ASSEMBLY_DATA,
+    checked_at: "2026-11-28",
+  },
 ];
