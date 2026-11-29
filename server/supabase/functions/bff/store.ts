@@ -266,6 +266,19 @@ export interface MemberCommitteeRec {
   checked_at: string;
 }
 
+export interface ScheduleRec {
+  id: string;
+  kind: string;
+  title: string;
+  held_on: string;
+  time_text: string | null;
+  meeting_div: string | null;
+  committee: string | null;
+  place: string | null;
+  source_url: string;
+  fetched_at: string | null;
+}
+
 export interface PartyMajorityRec {
   bill_id: string;
   majority: string | null;
@@ -325,6 +338,11 @@ export interface ReadStore {
   partyMajorities(monaCd: string, billIds: string[]): Promise<PartyMajorityRec[]>;
   /** Every committee seat of a member, latest start first. */
   memberCommittees(monaCd: string): Promise<MemberCommitteeRec[]>;
+  /**
+   * Plenary sittings, and meetings of the committees the member sits on now, between two
+   * KST days inclusive, in date and time order.
+   */
+  memberSchedule(monaCd: string, from: string, to: string): Promise<ScheduleRec[]>;
   /** Every party on record and every ruling period; both are small curated tables. */
   partyBook(): Promise<{ parties: PartyRec[]; periods: RulingPeriodRec[] }>;
 }
@@ -355,6 +373,7 @@ export interface MemoryTables {
   localHeads: LocalHeadRec[];
   memberProfiles: MemberProfileRec[];
   memberCommittees: MemberCommitteeRec[];
+  schedule: ScheduleRec[];
 }
 
 export function emptyTables(): MemoryTables {
@@ -382,6 +401,7 @@ export function emptyTables(): MemoryTables {
     localHeads: [],
     memberProfiles: [],
     memberCommittees: [],
+    schedule: [],
   };
 }
 
@@ -623,6 +643,25 @@ export class MemoryStore implements ReadStore {
       this.t.memberCommittees.filter((c) => c.mona_cd === monaCd)
         .sort((a, b) =>
           b.starts_on.localeCompare(a.starts_on) || a.committee.localeCompare(b.committee)
+        ),
+    );
+  }
+  memberSchedule(monaCd: string, from: string, to: string) {
+    const seats = new Set(
+      this.t.memberCommittees
+        .filter((c) => c.mona_cd === monaCd && c.assembly === 22 && c.ends_on === null)
+        .map((c) => c.committee),
+    );
+    return Promise.resolve(
+      this.t.schedule
+        .filter((s) => s.held_on >= from && s.held_on <= to)
+        .filter((s) => s.kind !== "위원회" || (s.committee !== null && seats.has(s.committee)))
+        .sort((a, b) =>
+          a.held_on.localeCompare(b.held_on) ||
+          (a.time_text ?? "~").localeCompare(b.time_text ?? "~") ||
+          a.kind.localeCompare(b.kind) ||
+          (a.committee ?? "").localeCompare(b.committee ?? "") ||
+          a.title.localeCompare(b.title)
         ),
     );
   }
@@ -905,6 +944,13 @@ export class PostgrestStore implements ReadStore {
       select: "mona_cd,assembly,committee,starts_on,ends_on,source_url,checked_at",
       mona_cd: `eq.${monaCd}`,
       order: "starts_on.desc,committee.asc",
+    });
+  }
+  memberSchedule(monaCd: string, from: string, to: string) {
+    return this.db.rpc<ScheduleRec[]>("bff_member_schedule", {
+      p_mona_cd: monaCd,
+      p_from: from,
+      p_to: to,
     });
   }
   async partyBook() {

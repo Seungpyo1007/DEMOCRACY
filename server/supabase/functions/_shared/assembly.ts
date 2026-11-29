@@ -14,6 +14,7 @@ export const ASSEMBLY_SERVICES = {
   allMembers: "ALLNAMEMBER",
   bills: "nzmimeepazxkubdpn",
   votes: "nojepdqqaweusdfbi",
+  schedule: "ALLSCHEDULE",
 } as const;
 
 export type AssemblyRow = Record<string, unknown>;

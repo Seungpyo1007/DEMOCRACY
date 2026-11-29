@@ -528,6 +528,66 @@ export function validateMemberDetail(json: unknown): string[] {
 
 const VOTE_RESULTS = ["찬성", "반대", "기권", "불참"];
 
+const SCHEDULE_KINDS = ["본회의", "위원회", "전원위"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function scheduleItem(v: unknown, f: string, errs: string[]) {
+  if (!isMap(v)) return errs.push(`${f}: object`);
+  if (!nonEmpty(v.id) || !nonEmpty(v.title)) errs.push(`${f}: id and title`);
+  if (!SCHEDULE_KINDS.includes(String(v.kind))) errs.push(`${f}.kind: 본회의/위원회/전원위`);
+  if (!ISO_DAY.test(String(v.date))) errs.push(`${f}.date: YYYY-MM-DD`);
+  if (v.kind === "위원회" && !nonEmpty(v.committee)) errs.push(`${f}.committee: required`);
+  for (const k of ["time", "meeting", "committee", "place"]) {
+    if (v[k] !== null && typeof v[k] !== "string") errs.push(`${f}.${k}: string or null`);
+  }
+}
+
+/** MemberSchedule.fromJson: GET /districts/{id}/schedule. */
+export function validateSchedule(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["schedule: object required"];
+  if (!nonEmpty(json.name)) errs.push("name: required");
+  if (!ISO_DAY.test(String(json.from)) || !ISO_DAY.test(String(json.to))) {
+    errs.push("from/to: YYYY-MM-DD");
+  }
+  if (!Array.isArray(json.committees) || !json.committees.every(nonEmpty)) {
+    errs.push("committees: list of names");
+  }
+  const items = Array.isArray(json.items) ? json.items : null;
+  if (items === null) return [...errs, "items: list required"];
+  if (items.length > 0 || json.source !== null) source(json.source, "source", errs);
+  items.forEach((v, i) => scheduleItem(v, `items[${i}]`, errs));
+  return errs;
+}
+
+/** WidgetSnapshot.fromJson (and the native widgets): GET /districts/{id}/widget. */
+export function validateWidget(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["widget: object required"];
+  const m = json.member;
+  if (!isMap(m) || !nonEmpty(m.name)) errs.push("member.name: required");
+  else partyInfo(m, "member", errs);
+  const next = Array.isArray(json.next) ? json.next : null;
+  if (next === null || next.length > 3) errs.push("next: list of at most 3");
+  next?.forEach((v, i) => scheduleItem(v, `next[${i}]`, errs));
+  if ((next?.length ?? 0) > 0 || json.scheduleSource !== null) {
+    source(json.scheduleSource, "scheduleSource", errs);
+  }
+  const v = json.lastVote;
+  if (v !== null) {
+    if (!isMap(v)) errs.push("lastVote: object or null");
+    else {
+      if (!nonEmpty(v.billName)) errs.push("lastVote.billName");
+      if (!VOTE_RESULTS.includes(String(v.result))) errs.push("lastVote.result");
+      if (!ISO_DAY.test(String(v.votedOn))) errs.push("lastVote.votedOn");
+      if (!nonEmpty(v.billUrl) || !/^https?:\/\//.test(v.billUrl)) errs.push("lastVote.billUrl");
+      source(json.voteSource, "voteSource", errs);
+    }
+  }
+  if ("party" in json || "partyComparison" in json) errs.push("no party comparison on a widget");
+  return errs;
+}
+
 /**
  * MemberVotes.fromJson: GET /districts/{id}/votes. `party` on an item and
  * `partyComparison` are sent only while the comparison is switched on, and then together.

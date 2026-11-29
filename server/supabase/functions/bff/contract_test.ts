@@ -18,7 +18,9 @@ import {
   validateMemberVotes,
   validatePledgeBoard,
   validateReviewBoard,
+  validateSchedule,
   validateThread,
+  validateWidget,
 } from "./contract.ts";
 import { windowStart } from "./bills.ts";
 import { createHandler } from "./handler.ts";
@@ -550,6 +552,14 @@ Deno.test("the app's own fixtures pass the validator (validator is not too stric
   );
   assertEquals(
     validateMemberVotes(JSON.parse(await text("member_votes_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  assertEquals(
+    validateSchedule(JSON.parse(await text("member_schedule_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  assertEquals(
+    validateWidget(JSON.parse(await text("widget_fixture-seoul-mapo-b.json"))),
     [],
   );
   assertEquals(

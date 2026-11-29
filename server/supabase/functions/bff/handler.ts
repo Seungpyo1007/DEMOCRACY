@@ -3,6 +3,8 @@
 //   GET /districts/{id}/bills?months=N (the incumbent's recent 대표발의 bills, for on-device AI)
 //   GET /districts/{id}/member (the incumbent's names, links and committee seats)
 //   GET /districts/{id}/votes?limit=N (the incumbent's plenary votes, latest first)
+//   GET /districts/{id}/schedule?days=N (plenary sittings and the incumbent's committees)
+//   GET /districts/{id}/widget (what the home-screen widgets show, in one response)
 //   GET /address/search?q=
 //   GET /location/district?lat=&lng=
 //   /me/... (account routes, signed-in only; see account.ts)
@@ -33,6 +35,8 @@ import { buildDirection } from "./direction.ts";
 import { buildDistrictLocal, buildLocalProfile, localFor } from "./local.ts";
 import { buildMember } from "./member.ts";
 import { buildVotes, parseVoteLimit } from "./votes.ts";
+import { buildSchedule, parseScheduleDays } from "./schedule.ts";
+import { buildWidget } from "./widget.ts";
 import { districtForPlace, suggestionsFor } from "./mapping.ts";
 import { buildResults } from "./results.ts";
 import { handleResidency, type ResidencyContext } from "./residency.ts";
@@ -118,7 +122,7 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
       if (req.method !== "GET") throw new ApiError("bad_request", "Only GET is supported.");
 
       const district =
-        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local|member|votes)$/
+        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local|member|votes|schedule|widget)$/
           .exec(path);
       if (district) {
         const [, id, what] = district;
@@ -128,6 +132,13 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         }
         if (what === "history") {
           return respond(await buildHistory(deps.store, id, now()), PROFILE_CACHE);
+        }
+        if (what === "schedule") {
+          const days = parseScheduleDays(url.searchParams.get("days"));
+          return respond(await buildSchedule(deps.store, id, now(), days), PROFILE_CACHE);
+        }
+        if (what === "widget") {
+          return respond(await buildWidget(deps.store, id, now()), PROFILE_CACHE);
         }
         if (what === "votes") {
           const limit = parseVoteLimit(url.searchParams.get("limit"));

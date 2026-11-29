@@ -8,6 +8,7 @@ import {
   ingestBills,
   ingestBillsBackfill,
   ingestMembers,
+  ingestSchedule,
   ingestVotes,
 } from "../supabase/functions/ingest-assembly/ingest.ts";
 import {
@@ -71,6 +72,7 @@ export async function runPipeline(): Promise<{ db: MemoryPostgrest; requests: st
   await ingestBills(asm);
   await ingestBillsBackfill(asm, { age: 21 });
   await ingestVotes(asm);
+  await ingestSchedule(asm);
 
   const opts = { sourceUrl: "https://www.law.go.kr/법령/공직선거법", fetchedAt: NOW.toISOString() };
   await db.upsert(
@@ -251,6 +253,7 @@ export function toTables(db: MemoryPostgrest): MemoryTables {
   t.areas = r("district_areas");
   t.bridge = r("bjdong_hdong");
   t.portraits = r("portraits");
+  t.schedule = r("assembly_schedule");
   t.localOffices = LOCAL_OFFICES;
   t.localHeads = LOCAL_HEADS;
   t.memberProfiles = MEMBER_PROFILES;
