@@ -29,14 +29,46 @@ Map<String, Object?> _fixture() =>
         )
         as Map<String, Object?>;
 
+Map<String, Object?> _votesFixture() =>
+    jsonDecode(
+          File(
+            'assets/fixtures/member_votes_fixture-seoul-mapo-b.json',
+          ).readAsStringSync(),
+        )
+        as Map<String, Object?>;
+
+/// The votes fixture as the server sends it with its comparison switch on.
+Map<String, Object?> _comparedVotes() {
+  final json = _votesFixture();
+  final majorities = ['찬성', '찬성', '찬성', null, '반대'];
+  final items = json['items']! as List;
+  return {
+    ...json,
+    'partyComparison': {'party': '가나당', 'method': '같은 정당 다수'},
+    'items': [
+      for (var i = 0; i < items.length; i++)
+        {
+          ...items[i] as Map<String, Object?>,
+          'party': {'majority': majorities[i], 'voters': 80},
+        },
+    ],
+  };
+}
+
 class _Repo implements MemberRepository {
-  _Repo(this.json);
+  _Repo(this.json, {Map<String, Object?>? votes})
+    : votes = votes ?? _votesFixture();
 
   final Map<String, Object?> json;
+  final Map<String, Object?> votes;
 
   @override
   Future<MemberDetail> loadForDistrict(String districtId) async =>
       MemberDetail.fromJson(json);
+
+  @override
+  Future<MemberVotes> loadVotes(String districtId) async =>
+      MemberVotes.fromJson(votes);
 }
 
 Future<void> _pump(
@@ -44,6 +76,12 @@ Future<void> _pump(
   MemberRepository repo, {
   UrlOpener? onOpen,
 }) async {
+  // Tall enough that every section is laid out: slivers below the fold are
+  // not built at all, so there would be nothing to scroll to.
+  tester.view
+    ..physicalSize = const Size(800, 4000)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -122,10 +160,9 @@ void main() {
     expect(find.text('행정안전위원회'), findsOneWidget);
     expect(find.text('2024.6.10 – 현재'), findsOneWidget);
     expect(find.text('2020.6.15 – 2022.5.29'), findsOneWidget);
-    expect(find.byType(SourceBadge), findsNWidgets(2));
+    // Names, committees and votes.
+    expect(find.byType(SourceBadge), findsNWidgets(3));
 
-    await tester.ensureVisible(find.text('블로그'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('블로그'));
     await tester.pump();
     expect(opened, [Uri.parse('https://example.com/gasang-blog')]);
@@ -142,6 +179,61 @@ void main() {
     expect(find.byKey(MemberDetailKeys.noProfile), findsOneWidget);
     expect(find.byKey(MemberDetailKeys.noCommittees), findsOneWidget);
     expect(find.text('공식 채널', findRichText: true), findsNothing);
-    expect(find.byType(SourceBadge), findsNothing);
+    // Only the votes, which do not come from KPA.
+    expect(find.byType(SourceBadge), findsOneWidget);
+  });
+
+  group('MemberVotes.fromJson', () {
+    test('reads the bundled votes, with no comparison', () {
+      final votes = MemberVotes.fromJson(_votesFixture());
+
+      expect(votes.votes.map((v) => v.result.label), [
+        '찬성',
+        '기권',
+        '반대',
+        '찬성',
+        '불참',
+      ]);
+      expect(votes.comparisonMethod, isNull);
+      expect(votes.votes.every((v) => v.party == null), isTrue);
+      expect(votes.differing, 0);
+    });
+
+    test('counts votes that are not the party majority', () {
+      final votes = MemberVotes.fromJson(_comparedVotes());
+
+      // 기권 against 찬성, 반대 against 찬성. A tie and 불참 do not count.
+      expect(votes.differing, 2);
+    });
+
+    test('refuses a result the Assembly does not use', () {
+      final json = _votesFixture();
+      final items = json['items']! as List;
+      json['items'] = [
+        {...items.first as Map<String, Object?>, 'result': '찬성?'},
+      ];
+
+      expect(() => MemberVotes.fromJson(json), throwsFormatException);
+    });
+  });
+
+  testWidgets('votes are listed as words, with no comparison by default', (
+    tester,
+  ) async {
+    await _pump(tester, _Repo(_fixture()));
+
+    expect(find.text('불참'), findsOneWidget);
+    expect(find.byKey(MemberDetailKeys.partyComparison), findsNothing);
+    expect(find.textContaining('같은 정당 다수'), findsNothing);
+  });
+
+  testWidgets('a comparison the server sends comes with its method', (
+    tester,
+  ) async {
+    await _pump(tester, _Repo(_fixture(), votes: _comparedVotes()));
+
+    expect(find.text('최근 5건 중 같은 정당 다수와 다른 표결 2건'), findsOneWidget);
+    expect(find.text('계산 방법: 같은 정당 다수'), findsOneWidget);
+    expect(find.textContaining('없음(동수)'), findsOneWidget);
   });
 }

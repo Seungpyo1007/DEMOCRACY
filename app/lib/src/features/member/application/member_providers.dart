@@ -15,3 +15,12 @@ final memberDetailProvider = FutureProvider<MemberDetail>((ref) async {
   }
   return ref.watch(memberRepositoryProvider).loadForDistrict(district.id);
 });
+
+/// The same member's plenary votes, latest first.
+final memberVotesProvider = FutureProvider<MemberVotes>((ref) async {
+  final district = ref.watch(districtProvider);
+  if (district == null) {
+    throw StateError('No district has been selected yet.');
+  }
+  return ref.watch(memberRepositoryProvider).loadVotes(district.id);
+});

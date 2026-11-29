@@ -1,4 +1,7 @@
 import 'package:democracy/src/core/provenance/source_metadata.dart';
+import 'package:democracy/src/features/member/domain/member_votes.dart';
+
+export 'package:democracy/src/features/member/domain/member_votes.dart';
 
 /// One SNS or homepage link, labelled by the server.
 class MemberLink {
@@ -186,4 +189,6 @@ CommitteeHistory? _committees(Object? raw) {
 
 abstract interface class MemberRepository {
   Future<MemberDetail> loadForDistrict(String districtId);
+
+  Future<MemberVotes> loadVotes(String districtId);
 }

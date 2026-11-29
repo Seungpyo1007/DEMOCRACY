@@ -14,6 +14,8 @@ import {
   validateHistoryRecord,
   validateLocalProfile,
   validateMemberBills,
+  validateMemberDetail,
+  validateMemberVotes,
   validatePledgeBoard,
   validateReviewBoard,
   validateThread,
@@ -542,6 +544,14 @@ Deno.test("the app's own fixtures pass the validator (validator is not too stric
   for (const n of [1, 2, 3]) {
     assertEquals(validateThread(JSON.parse(await text(`thread_fixture-thread-${n}.json`))), []);
   }
+  assertEquals(
+    validateMemberDetail(JSON.parse(await text("member_fixture-seoul-mapo-b.json"))),
+    [],
+  );
+  assertEquals(
+    validateMemberVotes(JSON.parse(await text("member_votes_fixture-seoul-mapo-b.json"))),
+    [],
+  );
   assertEquals(
     validateElectionResults(JSON.parse(await text("results_fixture-seoul-mapo-b.json"))),
     [],

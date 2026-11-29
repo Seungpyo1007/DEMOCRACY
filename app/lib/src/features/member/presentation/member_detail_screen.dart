@@ -14,6 +14,8 @@ import 'package:go_router/go_router.dart';
 abstract final class MemberDetailKeys {
   static const noProfile = Key('member-detail-no-profile');
   static const noCommittees = Key('member-detail-no-committees');
+  static const noVotes = Key('member-detail-no-votes');
+  static const partyComparison = Key('member-detail-party-comparison');
 }
 
 /// The sitting member's page: names, committee seats and links, as the
@@ -52,6 +54,39 @@ class MemberDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
+          // Its own request, so a slow or failed vote list leaves the rest of
+          // the page standing.
+          if (detail.hasValue)
+            SliverPadding(
+              padding: kPagePadding,
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.x8),
+                  child: AsyncSection<MemberVotes>(
+                    value: ref.watch(memberVotesProvider),
+                    onRetry: () => ref.invalidate(memberVotesProvider),
+                    builder: (context, votes) =>
+                        _VotesSection(votes: votes, onOpen: onOpen),
+                  ),
+                ),
+              ),
+            ),
+          if (detail.value?.profile?.links case final links?
+              when links.isNotEmpty)
+            SliverPadding(
+              padding: kPagePadding,
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.x8),
+                    const SectionHeader(number: '04', label: '공식 채널'),
+                    for (final link in links)
+                      _LinkRow(link: link, onOpen: onOpen),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -108,18 +143,144 @@ class _MemberBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.x2),
           SourceBadge(source: committees.source, onOpen: onOpen),
         ],
-        if (profile != null && profile.links.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.x8),
-          const SectionHeader(number: '03', label: '공식 채널'),
-          for (final link in profile.links)
-            _LinkRow(link: link, onOpen: onOpen),
-        ],
       ],
     );
   }
 }
 
 String _date(DateTime d) => '${d.year}.${d.month}.${d.day}';
+
+/// Section 03: the member's plenary votes, each opening the bill.
+///
+/// The result is a word, never a colour. The party comparison is drawn only
+/// when the server sends it, which it does once its switch is on, and then
+/// with the method it was made by: the count is ours, not the Assembly's, and
+/// the reader should see how it was reached.
+class _VotesSection extends StatelessWidget {
+  const _VotesSection({required this.votes, this.onOpen});
+
+  final MemberVotes votes;
+  final UrlOpener? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final method = votes.comparisonMethod;
+    final source = votes.source;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader(number: '03', label: '본회의 표결'),
+        if (votes.votes.isEmpty)
+          const _Missing(
+            key: MemberDetailKeys.noVotes,
+            message: '22대 본회의 표결 기록이 아직 없습니다.',
+          )
+        else ...[
+          if (method != null)
+            Padding(
+              key: MemberDetailKeys.partyComparison,
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.x3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '최근 ${votes.votes.length}건 중 같은 정당 다수와 다른 표결 '
+                    '${votes.differing}건',
+                    style: AppTextStyles.cardBody.copyWith(
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x1),
+                  Text(
+                    '계산 방법: $method',
+                    style: AppTextStyles.disclaimer.copyWith(
+                      color: AppColors.neutral600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          for (final vote in votes.votes) _VoteRow(vote: vote, onOpen: onOpen),
+        ],
+        if (source != null) ...[
+          const SizedBox(height: AppSpacing.x2),
+          SourceBadge(source: source, onOpen: onOpen),
+        ],
+      ],
+    );
+  }
+}
+
+class _VoteRow extends StatelessWidget {
+  const _VoteRow({required this.vote, this.onOpen});
+
+  final MemberVote vote;
+  final UrlOpener? onOpen;
+
+  Future<void> _open(BuildContext context) async {
+    final open = onOpen;
+    if (open != null) {
+      await open(vote.billUrl);
+      return;
+    }
+    await openSource(context, vote.billUrl);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final party = vote.party;
+    final majority = party?.majority;
+    final muted = AppTextStyles.disclaimer.copyWith(
+      color: AppColors.neutral600,
+    );
+
+    return Semantics(
+      link: true,
+      child: RuledRow(
+        minHeight: 56,
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
+        onTap: () => _open(context),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    vote.billName,
+                    style: AppTextStyles.cardBody.copyWith(
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('${_date(vote.votedOn)} 본회의', style: muted),
+                  if (party != null)
+                    Text(
+                      '같은 정당 다수 ${majority?.label ?? '없음(동수)'}'
+                      ' · ${party.voters}명 표결',
+                      style: muted,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.x3),
+            Text(
+              vote.result.label,
+              style: AppTextStyles.cardBody.copyWith(
+                fontWeight: FontWeight.w600,
+                color: vote.result == VoteResult.absent
+                    ? AppColors.neutral600
+                    : AppColors.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _SeatRow extends StatelessWidget {
   const _SeatRow({required this.seat});

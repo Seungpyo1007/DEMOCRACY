@@ -14,4 +14,13 @@ class RemoteMemberRepository implements MemberRepository {
     );
     return MemberDetail.fromJson(response.data);
   }
+
+  @override
+  Future<MemberVotes> loadVotes(String districtId) async {
+    final response = await client.get(
+      '/districts/${Uri.encodeComponent(districtId)}/votes',
+      cacheable: true,
+    );
+    return MemberVotes.fromJson(response.data);
+  }
 }
