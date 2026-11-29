@@ -16,6 +16,7 @@ val keyProperties = Properties().apply {
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -26,6 +27,11 @@ android {
     // dependents to as well; Flutter 3.44's default is still 36.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
+
+    // Glance (the home-screen widget) is written in Compose.
+    buildFeatures {
+        compose = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -90,4 +96,6 @@ dependencies {
     // minSdk 26; the manifest overrides that and the bridge only loads on 26+.
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // The home-screen widget (widget/DemocracyWidget.kt).
+    implementation("androidx.glance:glance-appwidget:1.1.1")
 }
