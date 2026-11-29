@@ -424,7 +424,61 @@ export function validateAddressSuggestions(json: unknown): string[] {
     if (!isMap(d) || !nonEmpty(d.id) || !nonEmpty(d.displayName)) {
       errs.push(`suggestions[${i}]: district id/displayName`);
     }
+    // Optional: an app from before #98 never reads it.
+    if (s.local !== undefined) localPair(s.local, `suggestions[${i}].local`, errs);
   });
+  return errs;
+}
+
+/** LocalRef.fromJson: a 2-digit 시·도 or 5-digit 시·군·구 code, and the office's name. */
+function localRef(v: unknown, level: "metro" | "local", field: string, errs: string[]) {
+  if (v === null) return;
+  if (!isMap(v)) return errs.push(`${field}: object or null`);
+  if (!(level === "metro" ? /^[0-9]{2}$/ : /^[0-9]{5}$/).test(String(v.id))) {
+    errs.push(`${field}.id: ${level === "metro" ? 2 : 5}-digit code`);
+  }
+  if (v.level !== level) errs.push(`${field}.level: ${level}`);
+  if (!nonEmpty(v.name) || !nonEmpty(v.displayName)) errs.push(`${field}: name/displayName`);
+}
+
+function localPair(v: unknown, field: string, errs: string[]) {
+  if (!isMap(v)) return errs.push(`${field}: object required`);
+  localRef(v.metro, "metro", `${field}.metro`, errs);
+  localRef(v.local, "local", `${field}.local`, errs);
+}
+
+/** DistrictLocal.fromJson: GET /districts/{id}/local. */
+export function validateDistrictLocal(json: unknown): string[] {
+  const errs: string[] = [];
+  localPair(json, "local", errs);
+  if (isMap(json) && typeof json.needsAddress !== "boolean") {
+    errs.push("needsAddress: bool required");
+  }
+  return errs;
+}
+
+/** LocalProfile.fromJson: GET /local/{code}/profile. head is null when nobody holds it. */
+export function validateLocalProfile(json: unknown): string[] {
+  const errs: string[] = [];
+  if (!isMap(json)) return ["profile: object required"];
+  const o = json.office;
+  if (!isMap(o)) {
+    errs.push("office: object required");
+  } else {
+    localRef(o, o.level === "metro" ? "metro" : "local", "office", errs);
+    if (!nonEmpty(o.sido)) errs.push("office.sido: required");
+  }
+  source(json.source, "source", errs);
+  const h = json.head;
+  if (h !== null) {
+    if (!isMap(h)) return [...errs, "head: object or null"];
+    if (!nonEmpty(h.name)) errs.push("head.name: required");
+    if (!nonEmpty(h.party)) errs.push("head.party: required");
+    partyInfo(h, "head", errs);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(h.startsOn))) errs.push("head.startsOn: date");
+    if (!nonEmpty(h.how)) errs.push("head.how: required");
+    source(h.source, "head.source", errs);
+  }
   return errs;
 }
 

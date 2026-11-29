@@ -28,6 +28,7 @@ import { buildHistory, buildPledges, buildProfile } from "./builders.ts";
 import { buildMemberBills, parseMonths } from "./bills.ts";
 import { handleModeration } from "./moderation.ts";
 import { buildDirection } from "./direction.ts";
+import { buildDistrictLocal, buildLocalProfile, localFor } from "./local.ts";
 import { districtForPlace, suggestionsFor } from "./mapping.ts";
 import { buildResults } from "./results.ts";
 import { handleResidency, type ResidencyContext } from "./residency.ts";
@@ -107,8 +108,9 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
       if (moderated !== null) return respond(moderated.data);
       if (req.method !== "GET") throw new ApiError("bad_request", "Only GET is supported.");
 
-      const district = /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills)$/
-        .exec(path);
+      const district =
+        /^\/districts\/([^/]+)\/(profile|history|pledges|results|direction|bills|local)$/
+          .exec(path);
       if (district) {
         const [, id, what] = district;
         if (!isDistrictId(id)) throw new ApiError("bad_request", "Malformed district id.");
@@ -117,6 +119,9 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         }
         if (what === "history") {
           return respond(await buildHistory(deps.store, id, now()), PROFILE_CACHE);
+        }
+        if (what === "local") {
+          return respond(await buildDistrictLocal(deps.store, id), PROFILE_CACHE);
         }
         if (what === "direction") {
           return respond(await buildDirection(deps.store, id), PROFILE_CACHE);
@@ -129,6 +134,11 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         // short max-age and must never be cached across pollsClose.
         if (what === "results") return respond(await buildResults(deps.store, id), PROFILE_CACHE);
         return respond(await buildPledges(deps.store, id), PROFILE_CACHE);
+      }
+
+      const local = /^\/local\/([0-9]{2}|[0-9]{5})\/profile$/.exec(path);
+      if (local) {
+        return respond(await buildLocalProfile(deps.store, local[1], now()), PROFILE_CACHE);
       }
 
       if (path === "/address/search") {
@@ -149,7 +159,9 @@ export function createHandler(deps: BffDeps): (req: Request) => Promise<Response
         const place = await lookupPlace(deps.fetch, deps.vworldKey, lat, lng, deps.vworldDomain);
         const d = place ? await districtForPlace(deps.store, place) : null;
         if (!d) throw new ApiError("no_match", "No district matches this location.");
-        return respond({ district: d });
+        const sigungu = (place!.hdongCode ?? place!.bjdCode)!.slice(0, 5);
+        const heads = await localFor(deps.store, [sigungu]).catch(() => null);
+        return respond({ district: d, local: heads?.get(sigungu) ?? { metro: null, local: null } });
       }
 
       throw new ApiError("not_found", "No such route.");
