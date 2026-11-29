@@ -1,0 +1,60 @@
+{
+  "_note": "Sample payload for local development. Not a live feed.",
+  "name": "가상 의원",
+  "source": {
+    "sourceUrl": "https://open.assembly.go.kr/portal/openapi/fixture-district",
+    "fetchedAt": "2026-07-30T09:00:00Z"
+  },
+  "profile": {
+    "nameHanja": "假想 議員",
+    "nameEn": "GASANG UIWON",
+    "links": [
+      {
+        "kind": "blog",
+        "label": "블로그",
+        "url": "https://example.com/gasang-blog"
+      },
+      {
+        "kind": "youtube",
+        "label": "유튜브",
+        "url": "https://example.com/gasang-video"
+      }
+    ],
+    "source": {
+      "sourceUrl": "https://open.assembly.go.kr/portal/openapi/fixture-member",
+      "fetchedAt": "2026-07-30T09:00:00Z"
+    }
+  },
+  "committees": {
+    "items": [
+      {
+        "assembly": 22,
+        "name": "예산결산특별위원회",
+        "startsOn": "2024-06-27",
+        "endsOn": "2025-05-29"
+      },
+      {
+        "assembly": 22,
+        "name": "행정안전위원회",
+        "startsOn": "2024-06-10",
+        "endsOn": null
+      },
+      {
+        "assembly": 21,
+        "name": "국토교통위원회",
+        "startsOn": "2022-07-22",
+        "endsOn": "2024-05-29"
+      },
+      {
+        "assembly": 21,
+        "name": "환경노동위원회",
+        "startsOn": "2020-06-15",
+        "endsOn": "2022-05-29"
+      }
+    ],
+    "source": {
+      "sourceUrl": "https://open.assembly.go.kr/portal/openapi/fixture-committees",
+      "fetchedAt": "2026-07-30T09:00:00Z"
+    }
+  }
+}

@@ -14,6 +14,7 @@ import 'package:democracy/src/features/account/presentation/account_screens.dart
 import 'package:democracy/src/features/district/application/district_providers.dart';
 import 'package:democracy/src/features/district/domain/district_profile.dart';
 import 'package:democracy/src/features/district/domain/legislator_record.dart';
+import 'package:democracy/src/features/local_heads/presentation/local_heads_section.dart';
 import 'package:democracy/src/features/onboarding/domain/address_search.dart';
 import 'package:democracy/src/features/pledges/application/pledge_providers.dart';
 import 'package:democracy/src/features/pledges/domain/pledge.dart';
@@ -141,6 +142,14 @@ class DistrictHomeScreen extends ConsumerWidget {
                     index: 4,
                     child: Padding(
                       padding: kPagePadding,
+                      child: LocalHeadsSection(number: '03'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.x8),
+                  const RevealIn(
+                    index: 5,
+                    child: Padding(
+                      padding: kPagePadding,
                       child: _HistorySection(),
                     ),
                   ),
@@ -158,6 +167,7 @@ class DistrictHomeScreen extends ConsumerWidget {
 abstract final class DistrictHomeKeys {
   static const pledges = ValueKey('district-home-pledges');
   static const history = ValueKey('district-home-history');
+  static const member = ValueKey('district-home-member');
 }
 
 /// Section 03: where the district has been, one row that opens the history.
@@ -174,7 +184,7 @@ class _HistorySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(number: '03', label: '역사'),
+        const SectionHeader(number: '04', label: '역사'),
         RuledRow(
           key: DistrictHomeKeys.history,
           onTap: () => context.go(AppRoutes.history),
@@ -307,7 +317,16 @@ class _IncumbentSectionState extends State<_IncumbentSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(number: '01', label: '현직 의원'),
+        SectionHeader(
+          number: '01',
+          label: '현직 의원',
+          trailing: TextLink(
+            key: DistrictHomeKeys.member,
+            label: '의원 정보 →',
+            small: true,
+            onTap: () => context.go(AppRoutes.member),
+          ),
+        ),
         const SizedBox(height: AppSpacing.x4),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,

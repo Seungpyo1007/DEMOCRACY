@@ -16,6 +16,8 @@ import 'package:democracy/src/features/district/application/district_providers.d
 import 'package:democracy/src/features/district/data/fake_district_repository.dart';
 import 'package:democracy/src/features/history/application/history_providers.dart';
 import 'package:democracy/src/features/history/data/fake_history_repository.dart';
+import 'package:democracy/src/features/local_heads/application/local_providers.dart';
+import 'package:democracy/src/features/local_heads/data/fake_local_repository.dart';
 import 'package:democracy/src/features/onboarding/application/onboarding_providers.dart';
 import 'package:democracy/src/features/onboarding/data/fake_address_repositories.dart';
 import 'package:democracy/src/features/pledges/application/pledge_providers.dart';
@@ -129,6 +131,9 @@ Future<ProviderContainer> pumpGolden(
       ),
       districtRepositoryProvider.overrideWithValue(
         FakeDistrictRepository(loader: loader),
+      ),
+      localRepositoryProvider.overrideWithValue(
+        FakeLocalRepository(loader: loader),
       ),
       pledgeRepositoryProvider.overrideWithValue(
         FakePledgeRepository(loader: loader),
